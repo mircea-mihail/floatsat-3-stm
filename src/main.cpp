@@ -1,27 +1,21 @@
 #include <Arduino.h>
+#include <STM32FreeRTOS.h>
 
-#define LED PC13
+#include "taskCommunication.h"
+#include "taskPid.h"
 
-// put function declarations here:
-int myFunction(int, int);
+#define DEFAULT_TASK_PRIORITY 1
+#define DEFAULT_STACK_DEPTH 128
 
 void setup() {
-  // put your setup code here, to run once:
-  int result = myFunction(2, 3);
-  Serial.begin(9600);
-  pinMode(LED, OUTPUT);
+  TaskHandle_t handleTaskPid = NULL;
+  TaskHandle_t handleTaskCommunication = NULL;
+
+  xTaskCreate(taskPid, "pid", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskPid);
+  xTaskCreate(taskCommunication, "communication", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskCommunication);
+
+  vTaskStartScheduler();
 }
 
 void loop() {
-  digitalWrite(LED, HIGH);
-  delay(1000);
-  Serial.print("hello\n\r");
-
-  digitalWrite(LED, LOW);
-  delay(1000);
-}
-
-// put function definitions here:
-int myFunction(int x, int y) {
-  return x + y;
 }
