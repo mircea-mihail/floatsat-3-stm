@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
+#include <HardwareSerial.h>
 
 void taskCommunication(void *pvParameters);
 
