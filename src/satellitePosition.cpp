@@ -9,8 +9,8 @@ threeAxes satellitePosition::getPosition(){
 
 void satellitePosition::updateRotation() {
     if(m_imu->gyroscopeAvailable()){
-        TickType_t m_currRotationMoment = xTaskGetTickCount();
-        double deltaT = (m_currRotationMoment - m_prevRotationMoment) * portTICK_PERIOD_MS / MS_TO_S;
+        TickType_t currRotationMoment = xTaskGetTickCount();
+        double deltaT = (currRotationMoment - m_prevRotationMoment) * portTICK_PERIOD_MS / MS_TO_S;
 
         float velX, velY, velZ;
         m_imu->readGyroscope(velX, velY, velZ);
@@ -19,7 +19,7 @@ void satellitePosition::updateRotation() {
         m_rotation.m_y += velY * deltaT;
         m_rotation.m_z += velZ * deltaT;
 
-        m_prevRotationMoment = m_currRotationMoment;
+        m_prevRotationMoment = currRotationMoment;
     }
 }
 

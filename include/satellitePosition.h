@@ -15,6 +15,10 @@ struct threeAxes{
 };
 
 class satellitePosition {
+    TickType_t m_prevMeasurementTime = 0;
+    int measuremnetCount = 0;
+    uint64_t measurementSum = 0;
+
     TickType_t m_prevRotationMoment = 0;
     threeAxes m_rotation; // deg
     LSM9DS1Class *m_imu;
@@ -36,6 +40,18 @@ public:
     void printGyroReading();
     void printMagneticField();
 
+    int getMeasurement() {
+        if(m_imu->accelerationAvailable() && m_imu->gyroscopeAvailable() && m_imu->magneticFieldAvailable()) {
+            measurementSum ++;
+
+            TickType_t currTime = xTaskGetTickCount();
+            double deltaT = (measurementSum - m_prevMeasurementTime) * portTICK_PERIOD_MS / MS_TO_S;
+
+            if(measurementSum == 10) {
+                measurementSum = 0;
+            }
+        }
+    }
 };
 
 #endif
