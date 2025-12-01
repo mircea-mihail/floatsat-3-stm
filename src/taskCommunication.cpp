@@ -2,6 +2,7 @@
 
 void taskCommunication(void *pvParameters) {
   Serial2.begin(SERIAL_BAUD_RATE); // RX: PA3   TX: PA2
+  //JAD Test
   
   char character;
   String message = "";
