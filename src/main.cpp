@@ -20,17 +20,8 @@ void setup() {
   xTaskCreate(taskImu, "imu", 8192, NULL, DEFAULT_TASK_PRIORITY, &handleTaskImu);
 
   vTaskStartScheduler();
-
-  // Wire.setClock(400000);
-  // delay(2000);
-
-  // Serial.println("Scanning I2C...");
-  // for (byte addr = 1; addr < 127; addr++) {
-  //     Wire.beginTransmission(addr);
-  //     Serial.println(Wire.endTransmission());
-  // }
 }
 
 void loop() {
-  delay(1000);
+  vTaskDelete(NULL);
 }
