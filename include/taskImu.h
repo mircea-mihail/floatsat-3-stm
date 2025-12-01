@@ -6,6 +6,7 @@
 #include <SPI.h> // SPI library included for SparkFunLSM9DS1
 #include <Wire.h> // I2C library included for SparkFunLSM9DS1
 #include <Arduino_LSM9DS1.h>
+#include "satellitePosition.h"
 
 #define IMU_SDA PB9
 #define IMU_SCL PB8
