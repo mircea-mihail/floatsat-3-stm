@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
 #include <Arduino_LSM9DS1.h>
+#include <MahonyAHRS.h>
 
 const double MS_TO_S = 1000.0;
 const float ALLOWED_ERROR_FACTOR = 2;
@@ -15,6 +16,7 @@ struct threeAxes{
 };
 
 class satellitePosition {
+    Mahony mahonyFilter;
     TickType_t m_prevMeasurementTime = 0;
     int measuremnetCount = 0;
     uint64_t measurementSum = 0;
@@ -25,7 +27,10 @@ class satellitePosition {
 
 public:
     satellitePosition(LSM9DS1Class p_imu){
+        float freq = 100.0f; // default frequency
         m_imu = &p_imu;
+        mahonyFilter.begin(freq); // assuming initial sample frequency of 100 Hz
+        // You can check it later and update if needed
     }
 
     // getters
