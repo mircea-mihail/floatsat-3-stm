@@ -1,4 +1,5 @@
 #include "satellitePosition.h"
+#include <MahonyAHRS.h>
 
 //////////////////////////////////// GETTERS
 threeAxes satellitePosition::getPosition(){
@@ -7,17 +8,47 @@ threeAxes satellitePosition::getPosition(){
 
 //////////////////////////////////// COMPUTE POSITION
 
+
+
+
 void satellitePosition::updateRotation() {
     if(m_imu->gyroscopeAvailable()){
         TickType_t currRotationMoment = xTaskGetTickCount();
+
+        // compute deltaT in seconds
         double deltaT = (currRotationMoment - m_prevRotationMoment) * portTICK_PERIOD_MS / MS_TO_S;
+        // read gyroscope data
 
         float velX, velY, velZ;
         m_imu->readGyroscope(velX, velY, velZ);
+
+        // Mahony filter expects gyroscope data in radians/s
+        float gyroScale = 3.14159f / 180.0f;
+
+        // read accelerometer and magnetometer data
+
+        float ax, ay, az;
+        m_imu->readAcceleration(ax, ay, az);
+        float mx, my, mz;
+        m_imu->readMagneticField(mx, my, mz);   
         
-        m_rotation.m_x += velX * deltaT;
-        m_rotation.m_y += velY * deltaT;
-        m_rotation.m_z += velZ * deltaT;
+        // Update Mahony filter
+        mahonyFilter.update(velX * gyroScale, velY * gyroScale, velZ * gyroScale,
+                           ax, ay, az,
+                           mx, my, mz);
+
+        // Update rotation
+        // You can remove this part since mahony filter already provides orientation
+        // m_rotation.m_x += velX * deltaT;
+        // m_rotation.m_y += velY * deltaT;
+        // m_rotation.m_z += velZ * deltaT;
+
+        // Mahony filter gives orientation angles in degrees by using getRoll, getPitch, getYaw
+        m_rotation.m_x = mahonyFilter.getRoll();
+        m_rotation.m_y = mahonyFilter.getPitch();
+        m_rotation.m_z = mahonyFilter.getYaw();
+
+        // update previous time
 
         m_prevRotationMoment = currRotationMoment;
     }
