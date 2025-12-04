@@ -45,13 +45,18 @@ public:
     void printGyroReading();
     void printMagneticField();
 
-    int getMeasurement() {
+    int getMeasurementTime() {
+        // time measurement
         if(m_imu->accelerationAvailable() && m_imu->gyroscopeAvailable() && m_imu->magneticFieldAvailable()) {
+            // ACTUALLY READ THE ACC GYRO AND MAGNETIC FIELD
+
+            //inclrease  measurement counter
             measurementSum ++;
 
             TickType_t currTime = xTaskGetTickCount();
             double deltaT = (measurementSum - m_prevMeasurementTime) * portTICK_PERIOD_MS / MS_TO_S;
 
+            // after 10 measurements print avg measurement time
             if(measurementSum == 10) {
                 measurementSum = 0;
             }

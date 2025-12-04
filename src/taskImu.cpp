@@ -28,12 +28,14 @@ void taskImu(void *pvParameters){
     TickType_t lastPrint = 0;
 
     while(true) {
-        satPos.updateRotation();
+        // satPos.updateRotation();
 
-        if((xTaskGetTickCount() - lastPrint) * portTICK_PERIOD_MS  > 2000)
-        {
-            lastPrint = xTaskGetTickCount();
-            satPos.printRotation();
-        }
+        satPos.getMeasurementTime();
+
+        // if((xTaskGetTickCount() - lastPrint) * portTICK_PERIOD_MS  > 2000)
+        // {
+        //     lastPrint = xTaskGetTickCount();
+        //     satPos.printRotation();
+        // }
     }
 }
