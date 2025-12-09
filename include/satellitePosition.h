@@ -20,6 +20,8 @@ class satellitePosition {
     TickType_t m_testPrevMeasurementTime = 0;
     int m_testMeasurementCount = 0;
     uint64_t m_testMeasurementSumTime = 0;
+    float m_freq = 18.18;
+    float m_timePerMeasurement = 1 / m_freq;
 
     TickType_t m_prevRotationMoment = 0;
     threeAxes m_rotation; // deg
@@ -27,9 +29,9 @@ class satellitePosition {
 
 public:
     satellitePosition(LSM9DS1Class p_imu){
-        float freq = 18.18;
+        
         m_imu = &p_imu;
-        mahonyFilter.begin(freq); 
+        mahonyFilter.begin(m_freq); 
     }
 
     // getters

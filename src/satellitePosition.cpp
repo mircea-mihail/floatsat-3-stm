@@ -12,9 +12,12 @@ threeAxes satellitePosition::getPosition(){
 
 
 void satellitePosition::updateRotation() {
+    if (m_timePerMeasurement * portTICK_PERIOD_MS < 55) {
+        return;
+    }
     if(m_imu->gyroscopeAvailable()){
         TickType_t currRotationMoment = xTaskGetTickCount();
-
+       
         // compute deltaT in seconds
         double deltaT = (currRotationMoment - m_prevRotationMoment) * portTICK_PERIOD_MS / MS_TO_S;
         // read gyroscope data
