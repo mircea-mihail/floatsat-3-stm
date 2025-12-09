@@ -17,9 +17,9 @@ struct threeAxes{
 
 class satellitePosition {
     Mahony mahonyFilter;
-    TickType_t m_prevMeasurementTime = 0;
-    int m_measurementCount = 0;
-    uint64_t m_measurementSumTime = 0;
+    TickType_t m_testPrevMeasurementTime = 0;
+    int m_testMeasurementCount = 0;
+    uint64_t m_testMeasurementSumTime = 0;
 
     TickType_t m_prevRotationMoment = 0;
     threeAxes m_rotation; // deg
@@ -27,10 +27,9 @@ class satellitePosition {
 
 public:
     satellitePosition(LSM9DS1Class p_imu){
-        float freq = 200.0f; // default frequency
+        float freq = 18.18;
         m_imu = &p_imu;
-        mahonyFilter.begin(freq); // assuming initial sample frequency of 100 Hz
-        // You can check it later and update if needed
+        mahonyFilter.begin(freq); 
     }
 
     // getters
@@ -48,40 +47,38 @@ public:
 
     
     void getMeasurementTime() {
-        // time measurement
         if(m_imu->accelerationAvailable() && m_imu->gyroscopeAvailable() && m_imu->magneticFieldAvailable()) {
-            // ACTUALLY READ THE ACC GYRO AND MAGNETIC FIELD
             float ax, ay, az;
             m_imu->readAcceleration(ax, ay, az);
             float gx, gy, gz;
             m_imu->readGyroscope(gx, gy, gz);
             float mx, my, mz;
             m_imu->readMagneticField(mx, my, mz);
-            // increase measurement counter
-            m_measurementCount++;
+
+            m_testMeasurementCount++;
 
             TickType_t currTime = xTaskGetTickCount();
-            uint64_t deltaT = (currTime - m_prevMeasurementTime) * portTICK_PERIOD_MS;
+            uint64_t deltaT = (currTime - m_testPrevMeasurementTime) * portTICK_PERIOD_MS;
 
-            m_measurementSumTime += deltaT;
+            m_testMeasurementSumTime += deltaT;
             // after each 10 measurements print avg measurement time to check if frequency is varying
 
-            m_prevMeasurementTime = currTime;
+            m_testPrevMeasurementTime = currTime;
 
-            // Check and print average measurement time for each batch of 10, 20, ..., 100 measurements
-            if (m_measurementCount % 10 == 0) {
-                double avgMeasurementTime = m_measurementSumTime / 10.0; // Adjusted to calculate average over 10 measurements
+            if (m_testMeasurementCount % 10 == 0) {
+                double avgMeasurementTime = m_testMeasurementSumTime / 10.0; // Adjusted to calculate average over 10 measurements
                 Serial.print("The current Tick Count is: ");
                 Serial.println(currTime);
                 
                 Serial.print("Avg Measurement Time for ");
                 Serial.println(avgMeasurementTime,6);
                 Serial.print("Previous Measurement Time: ");
-                Serial.println(m_prevMeasurementTime);
-                m_measurementSumTime = 0; 
+                Serial.println(m_testPrevMeasurementTime);
 
-                if (m_measurementCount == 100) {
-                    m_measurementCount = 0; // Reset the counter after 100 measurements
+                m_testMeasurementSumTime = 0; 
+
+                if (m_testMeasurementCount == 100) {
+                    m_testMeasurementCount = 0;
                 }
             }
         }
