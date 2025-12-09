@@ -8,65 +8,63 @@ MXLEMMINGObserverSensor observer = MXLEMMINGObserverSensor(motor);
 
 Commander command = Commander(Serial);
 
-void doMotor(char *cmd) {
-  command.motor(&motor, cmd);
-}
-
 void holdMotorVelocity(float p_desiredVelocity, uint32_t p_timeMs) {
   TickType_t startTime = xTaskGetTickCount();
 
-  while((xTaskGetTickCount() - startTime) * portTICK_PERIOD_MS < p_timeMs) {
+  while((xTaskGetTickCount() - startTime) < pdMS_TO_TICKS(p_timeMs)) {
     motor.move(p_desiredVelocity);
+    // todo play with this to make sure you also keep comms working
+    // vTaskDelay(1);
   }
 }
 
-void rampMotorUp(float p_initialVelocity, float p_desiredVelocity) {
-  float velocityChangeAmount = 0.25;
-  float rampUpTime = 200;
+float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_timeMs) {
+  float velocityChangeAmount = 0.25*2;
+  float rampUpTime = 50;
+  TickType_t startFunctionMoment = xTaskGetTickCount();
 
   if(p_initialVelocity <= p_desiredVelocity) {
     while(p_initialVelocity < p_desiredVelocity) {
       holdMotorVelocity(p_initialVelocity, rampUpTime);
-        p_initialVelocity += velocityChangeAmount;
+      p_initialVelocity += velocityChangeAmount;
+      
+      if((xTaskGetTickCount() - startFunctionMoment) >= pdMS_TO_TICKS(p_timeMs)) {
+        return p_initialVelocity;
+      }
     }
   }
   else {
     while(p_initialVelocity >= p_desiredVelocity) {
       holdMotorVelocity(p_initialVelocity, rampUpTime);
-        p_initialVelocity -= velocityChangeAmount;
+      p_initialVelocity -= velocityChangeAmount;
+
+      if((xTaskGetTickCount() - startFunctionMoment) >= pdMS_TO_TICKS(p_timeMs)) {
+        return p_initialVelocity;
+      }
     }
   }
+  return p_initialVelocity;
 }
 
 void taskPid(void *pvParameters) {
-
   SimpleFOCDebug::enable(&Serial);
-
   motor.linkSensor(&observer);
-
   motor.KV_rating = 128;
-
-  driver.voltage_power_supply = 12.6; // change it
+  driver.voltage_power_supply = 16; // change it
   driver.init();
   motor.linkDriver(&driver);
   motor.init();
 
-  Serial.println("Starting open-loop...");
-
-  
   motor.controller = MotionControlType::velocity_openloop;
 
-  // FOR SPEED RAMP UP
-  float initSpeed = 0.0;
-  float finalSpeed = 4.0;
-  float deltaSpeedRadpS = 2;
-  // rampMotorUp(deltaSpeedRadpS);
-  rampMotorUp(0, 4);
-  holdMotorVelocity(4, 10000);
-
-  // float target_velocity = 5;
+  float finalSpeed = 24.0;
+  float currentMotorSpeed = 0;
+  uint32_t maneouverTime = 50;
 
   while (1) {
-    vTaskDelay(pdMS_TO_TICKS(2));
+    currentMotorSpeed = rampMotorUp(currentMotorSpeed, finalSpeed, maneouverTime);
+    Serial.print("current motor speed: ");
+    Serial.println(currentMotorSpeed);
   }
 } 
+// 117 deg per second for input 1

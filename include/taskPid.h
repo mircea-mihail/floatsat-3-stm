@@ -16,7 +16,6 @@ extern BLDCMotor motor;
 extern BLDCDriver3PWM driver;
 extern LowsideCurrentSense currentSense;
 
-void doMotor(char *cmd);
 void taskPid(void *pvParameters);
 // void taskCalc();
 
