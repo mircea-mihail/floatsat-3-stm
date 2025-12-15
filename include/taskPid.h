@@ -10,7 +10,7 @@
 #include <STM32FreeRTOS.h>
 #include <SimpleFOC.h>
 #include <SimpleFOCDrivers.h>
-#include "encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.h"
+// #include "encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.h"
 
 extern BLDCMotor motor;
 extern BLDCDriver3PWM driver;
