@@ -4,7 +4,13 @@
 BLDCMotor motor = BLDCMotor(7);
 // ITS POLE PAIRS BRO
 BLDCDriver3PWM driver = BLDCDriver3PWM(PWM1, PWM2, PWM3, MOTOR_ENABLE_PIN);
-#define MAX_MOTOR_SPEED 96
+#define MAX_MOTOR_SPEED 110
+
+#define FAST_RAMP_UP_TIME (50.0f / 2.15f)
+#define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
+
+#define SLOW_VELOCITY_THRESHOLD 4
+#define SLOW_VELOCITY_CHANGE_AMOUNT (0.25f)
 
 Commander command = Commander(Serial);
 
@@ -61,33 +67,49 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
   // stable and lower power
   // float velocityChangeAmount = 0.25*2;
   // float rampUpTime = 50 / 2;
+  float velocity = p_initialVelocity;
 
   // high performance 
-  float velocityChangeAmount = 0.25*2;
-  float rampUpTime = 50 / 2.15;
+  float velocityChangeAmount = FAST_VELOCITY_CHANGE_AMOUNT;
+  float rampUpTime = FAST_RAMP_UP_TIME;
+
   TickType_t startFunctionMoment = xTaskGetTickCount();
 
-  if(p_initialVelocity <= p_desiredVelocity) {
-    while(p_initialVelocity <= p_desiredVelocity) {
-      holdMotorVelocity(p_initialVelocity, rampUpTime);
-      p_initialVelocity += velocityChangeAmount;
+  if(velocity <= p_desiredVelocity) {
+    while(velocity <= p_desiredVelocity) {
+      if(velocity < SLOW_VELOCITY_THRESHOLD && velocityChangeAmount != SLOW_VELOCITY_CHANGE_AMOUNT){
+        velocityChangeAmount = SLOW_VELOCITY_CHANGE_AMOUNT;
+      }
+      else if(velocityChangeAmount != FAST_VELOCITY_CHANGE_AMOUNT){
+        velocityChangeAmount = FAST_VELOCITY_CHANGE_AMOUNT;
+      }
+
+      holdMotorVelocity(velocity, rampUpTime);
+      velocity += velocityChangeAmount;
 
       if((xTaskGetTickCount() - startFunctionMoment) >= pdMS_TO_TICKS(p_timeMs)) {
-        return p_initialVelocity;
+        return velocity;
       }
     }
   }
   else {
-    while(p_initialVelocity >= p_desiredVelocity) {
-      holdMotorVelocity(p_initialVelocity, rampUpTime);
-      p_initialVelocity -= velocityChangeAmount;
+    while(velocity >= p_desiredVelocity) {
+      if(velocity < SLOW_VELOCITY_THRESHOLD && velocityChangeAmount != SLOW_VELOCITY_CHANGE_AMOUNT){
+        velocityChangeAmount = SLOW_VELOCITY_CHANGE_AMOUNT;
+      }
+      else if(velocityChangeAmount != FAST_VELOCITY_CHANGE_AMOUNT){
+        velocityChangeAmount = FAST_VELOCITY_CHANGE_AMOUNT;
+      }
+
+      holdMotorVelocity(velocity, rampUpTime);
+      velocity -= velocityChangeAmount;
 
       if((xTaskGetTickCount() - startFunctionMoment) >= pdMS_TO_TICKS(p_timeMs)) {
-        return p_initialVelocity;
+        return velocity;
       }
     }
   }
-  return p_initialVelocity;
+  return velocity;
 }
 
 void taskPid(void *pvParameters) {
@@ -98,8 +120,8 @@ void taskPid(void *pvParameters) {
   motor.init();
   motor.voltage_limit = 6/3;
   motor.current_limit = 3/3;
-  motor.phase_resistance = 7.2;
-  motor.phase_inductance = 0.0005;
+  motor.phase_resistance = 14.4;
+  motor.phase_inductance = 0.0053;
 
   motor.torque_controller = TorqueControlType::voltage;
   motor.controller = MotionControlType::velocity_openloop;
