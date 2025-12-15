@@ -22,13 +22,13 @@ float expMap(float x, float x0, float x1, float y0, float y1, float exponent) {
 }
 
 void setLimitsFromSpeed(float v) {
-  if (v <= 0.02f) {
+  if (abs(v) <= 0.02f) {
     motor.voltage_limit = 0;
     motor.current_limit = 0;
     return;
   }
 
-  float scale = expMap(v, 0.02f, MAX_MOTOR_SPEED, 1.0f/2.0f, 5.5f, 3.5);
+  float scale = expMap(abs(v), 0.02f, MAX_MOTOR_SPEED, 1.0f/2.0f, 5.5f, 3.5);
   Serial.print("scale: ");
   Serial.println(scale);
 
@@ -126,8 +126,9 @@ void taskPid(void *pvParameters) {
   motor.torque_controller = TorqueControlType::voltage;
   motor.controller = MotionControlType::velocity_openloop;
 
-  float finalSpeed = MAX_MOTOR_SPEED;
-  float reachSpeed = finalSpeed;
+  float maxVelocity = MAX_MOTOR_SPEED;
+  float minVelocity = -MAX_MOTOR_SPEED;
+  float reachSpeed = maxVelocity;
   float currentMotorSpeed = 0;
 
   // holdMotorVelocity(4, 2000);
@@ -137,13 +138,13 @@ void taskPid(void *pvParameters) {
   // time between PID commands
   uint32_t maneouverTime = 50;
   while (1) {
-    if(currentMotorSpeed >= finalSpeed) {
+    if(currentMotorSpeed >= maxVelocity) {
       holdMotorVelocity(reachSpeed, 1000);
-      reachSpeed = 0;
+      reachSpeed = minVelocity;
     }
-    if(currentMotorSpeed <= 0){
-      holdMotorVelocity(0, 1000);
-      reachSpeed = finalSpeed;
+    if(currentMotorSpeed <= minVelocity){
+      holdMotorVelocity(minVelocity, 1000);
+      reachSpeed = maxVelocity;
     }
 
     currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime);
