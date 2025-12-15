@@ -8,12 +8,21 @@
 #define DEFAULT_TASK_PRIORITY 1
 #define DEFAULT_STACK_DEPTH 2048 
 
+// mutex for imu 
+xSemaphoreHandle g_imuMutex;
+threeAxes g_imuData;
+
+
+
 void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
 
   TaskHandle_t handleTaskPid = NULL;
   TaskHandle_t handleTaskCommunication = NULL;
   TaskHandle_t handleTaskImu = NULL;
+
+  // create mutex for imu
+  g_imuMutex = xSemaphoreCreateMutex();
 
   xTaskCreate(taskPid, "pid", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskPid);
   xTaskCreate(taskCommunication, "communication", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskCommunication);

@@ -6,14 +6,24 @@
 #include <Arduino_LSM9DS1.h>
 #include <MahonyAHRS.h>
 
+#define MAHONY_UPDATE_FREQ 55
+
 const double MS_TO_S = 1000.0;
 const float ALLOWED_ERROR_FACTOR = 2;
 
+// mutex to protect imu readings
+extern xSemaphoreHandle g_imuMutex;
+
+// struct to hold three axes data
 struct threeAxes{
     double m_x = 0;
     double m_y = 0;
     double m_z = 0;
 };
+
+extern threeAxes g_imuData;
+
+
 
 class satellitePosition {
     Mahony mahonyFilter;
@@ -38,7 +48,7 @@ public:
     threeAxes getPosition();
 
     // compute position functions
-    void updateRotation();
+    void updateState();
 
     // print mothods
     void printRotation();

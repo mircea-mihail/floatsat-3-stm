@@ -28,9 +28,12 @@ void taskImu(void *pvParameters){
     TickType_t lastPrint = 0;
 
     while(true) {
-        // satPos.updateRotation();
+        satPos.updateState();
+        Serial.println(g_imuData.m_x);
+        Serial.println(g_imuData.m_y);
+        Serial.println(g_imuData.m_z);
 
-        satPos.getMeasurementTime();
+        //satPos.getMeasurementTime();
 
         // if((xTaskGetTickCount() - lastPrint) * portTICK_PERIOD_MS  > 2000)
         // {

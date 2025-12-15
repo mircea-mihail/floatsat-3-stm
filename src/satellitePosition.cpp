@@ -1,18 +1,19 @@
 #include "satellitePosition.h"
 #include <MahonyAHRS.h>
 
+
 //////////////////////////////////// GETTERS
 threeAxes satellitePosition::getPosition(){
     return m_rotation;
 }
 
+
+
 //////////////////////////////////// COMPUTE POSITION
 
 
-
-
-void satellitePosition::updateRotation() {
-    if (m_timePerMeasurement * portTICK_PERIOD_MS < 55) {
+void satellitePosition::updateState() {
+    if (m_timePerMeasurement * portTICK_PERIOD_MS < MAHONY_UPDATE_FREQ) {
         return;
     }
     if(m_imu->gyroscopeAvailable()){
@@ -33,23 +34,24 @@ void satellitePosition::updateRotation() {
         float ax, ay, az;
         m_imu->readAcceleration(ax, ay, az);
         float mx, my, mz;
-        m_imu->readMagneticField(mx, my, mz);   
+        m_imu->readMagneticField(mx, my, mz);  
         
         // Update Mahony filter
         mahonyFilter.update(velX * gyroScale, velY * gyroScale, velZ * gyroScale,
-                           ax, ay, az,
-                           mx, my, mz);
+            ax, ay, az,
+            mx, my, mz);
 
-        // Update rotation
-        // You can remove this part since mahony filter already provides orientation
-        // m_rotation.m_x += velX * deltaT;
-        // m_rotation.m_y += velY * deltaT;
-        // m_rotation.m_z += velZ * deltaT;
+        // applying the mutex to protect imu readings
+        
+        if (g_imuMutex != NULL) {
+            if (xSemaphoreTake(g_imuMutex, MAHONY_UPDATE_FREQ/2)){
+                g_imuData.m_x = mahonyFilter.getRoll();
+                g_imuData.m_y = mahonyFilter.getPitch();
+                g_imuData.m_z = mahonyFilter.getYaw();
 
-        // Mahony filter gives orientation angles in degrees by using getRoll, getPitch, getYaw
-        m_rotation.m_x = mahonyFilter.getRoll();
-        m_rotation.m_y = mahonyFilter.getPitch();
-        m_rotation.m_z = mahonyFilter.getYaw();
+                xSemaphoreGive(g_imuMutex);
+            }
+        }
 
         // update previous time
 
