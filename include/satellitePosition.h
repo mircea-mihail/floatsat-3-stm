@@ -6,7 +6,7 @@
 #include <Arduino_LSM9DS1.h>
 #include <MahonyAHRS.h>
 
-#define MAHONY_UPDATE_FREQ 55
+#define MAHONY_UPDATE_FREQ 10
 
 const double MS_TO_S = 1000.0;
 const float ALLOWED_ERROR_FACTOR = 2;
@@ -23,23 +23,24 @@ struct threeAxes{
 
 extern threeAxes g_imuData;
 
-
-
 class satellitePosition {
     Mahony mahonyFilter;
+    float m_freq = MAHONY_UPDATE_FREQ;
+    float m_timePerMeasurement = MAHONY_UPDATE_FREQ;
+
     TickType_t m_testPrevMeasurementTime = 0;
     int m_testMeasurementCount = 0;
     uint64_t m_testMeasurementSumTime = 0;
-    float m_freq = 18.18;
-    float m_timePerMeasurement = 1 / m_freq;
 
-    TickType_t m_prevRotationMoment = 0;
+    TickType_t m_prevStateMoment = 0;
     threeAxes m_rotation; // deg
     LSM9DS1Class *m_imu;
 
+    threeAxes m_imuData;
+    threeAxes m_prevMagneticData;
+
 public:
     satellitePosition(LSM9DS1Class p_imu){
-        
         m_imu = &p_imu;
         mahonyFilter.begin(m_freq); 
     }
@@ -57,15 +58,16 @@ public:
     void printMagneticField();
     // This function is to compute the time needed for 10 measurments and how it varies over time to choose the best frequency which is 200Hz
 
-    
+    // called getMeasurement time for acc, gyro and mag -> got ready every 51, chose 55 ms
+    // called getMeasurement time for acc, gyro and mag -> got ready every 8-9 ms, chose 10ms
     void getMeasurementTime() {
-        if(m_imu->accelerationAvailable() && m_imu->gyroscopeAvailable() && m_imu->magneticFieldAvailable()) {
+        if(m_imu->accelerationAvailable() && m_imu->gyroscopeAvailable()) {
             float ax, ay, az;
             m_imu->readAcceleration(ax, ay, az);
             float gx, gy, gz;
             m_imu->readGyroscope(gx, gy, gz);
-            float mx, my, mz;
-            m_imu->readMagneticField(mx, my, mz);
+            // float mx, my, mz;
+            // m_imu->readMagneticField(mx, my, mz);
 
             m_testMeasurementCount++;
 
