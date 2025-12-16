@@ -29,8 +29,11 @@ void taskImu(void *pvParameters){
 
     while(true) {
         satPos.updateState();
-        Serial.println(g_imuData.m_x);
-        Serial.println(g_imuData.m_y);
+
+        Serial.print(g_imuData.m_x);
+        Serial.print(" ");
+        Serial.print(g_imuData.m_y);
+        Serial.print(" ");
         Serial.println(g_imuData.m_z);
 
         //satPos.getMeasurementTime();

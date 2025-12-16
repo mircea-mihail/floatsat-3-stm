@@ -1,28 +1,14 @@
 #include "satellitePosition.h"
 #include <MahonyAHRS.h>
 
-
-//////////////////////////////////// GETTERS
-threeAxes satellitePosition::getPosition(){
-    return m_rotation;
-}
-
-
-
 //////////////////////////////////// COMPUTE POSITION
-
-
 void satellitePosition::updateState() {
-    if (m_timePerMeasurement * portTICK_PERIOD_MS < MAHONY_UPDATE_FREQ) {
+    if (xTaskGetTickCount() < m_prevStateMoment + pdMS_TO_TICKS(MAHONY_UPDATE_FREQ)) {
         return;
     }
-    if(m_imu->gyroscopeAvailable()){
-        TickType_t currRotationMoment = xTaskGetTickCount();
+    if(m_imu->gyroscopeAvailable() && m_imu->accelerationAvailable()){
+        TickType_t currStateMoment = xTaskGetTickCount();
        
-        // compute deltaT in seconds
-        double deltaT = (currRotationMoment - m_prevRotationMoment) * portTICK_PERIOD_MS / MS_TO_S;
-        // read gyroscope data
-
         float velX, velY, velZ;
         m_imu->readGyroscope(velX, velY, velZ);
 
@@ -30,11 +16,21 @@ void satellitePosition::updateState() {
         float gyroScale = 3.14159f / 180.0f;
 
         // read accelerometer and magnetometer data
-
         float ax, ay, az;
         m_imu->readAcceleration(ax, ay, az);
+        
         float mx, my, mz;
-        m_imu->readMagneticField(mx, my, mz);  
+        // use the magnetic field as a low pass and update the filter with only new acceleration and gyro data
+        if(m_imu->magneticFieldAvailable()){
+            m_imu->readMagneticField(mx, my, mz);  
+            m_prevMagneticData.m_x = mx;
+            m_prevMagneticData.m_y = my;
+            m_prevMagneticData.m_z = mz;
+        } else {
+            mx = m_prevMagneticData.m_x;
+            my = m_prevMagneticData.m_y;
+            mz = m_prevMagneticData.m_z;
+        }
         
         // Update Mahony filter
         mahonyFilter.update(velX * gyroScale, velY * gyroScale, velZ * gyroScale,
@@ -42,7 +38,6 @@ void satellitePosition::updateState() {
             mx, my, mz);
 
         // applying the mutex to protect imu readings
-        
         if (g_imuMutex != NULL) {
             if (xSemaphoreTake(g_imuMutex, MAHONY_UPDATE_FREQ/2)){
                 g_imuData.m_x = mahonyFilter.getRoll();
@@ -53,9 +48,7 @@ void satellitePosition::updateState() {
             }
         }
 
-        // update previous time
-
-        m_prevRotationMoment = currRotationMoment;
+        m_prevStateMoment = currStateMoment;
     }
 }
 
