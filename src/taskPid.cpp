@@ -1,13 +1,20 @@
 #include "taskPid.h"
 //todo probably not in rad per second because it spun 7 times when in theory it should spin like 3 
 
-BLDCMotor motor = BLDCMotor(7);
+BLDCMotor g_motorX = BLDCMotor(7);
+BLDCMotor g_motorY = BLDCMotor(7);
+BLDCMotor g_motorZ = BLDCMotor(7);
 // ITS POLE PAIRS BRO
-BLDCDriver3PWM driver = BLDCDriver3PWM(PWM1, PWM2, PWM3, MOTOR_ENABLE_PIN);
-#define MAX_MOTOR_SPEED 110
+BLDCDriver3PWM g_driverX = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
+BLDCDriver3PWM g_driverY = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENABLE);
+// BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
+#define MAX_MOTOR_SPEED 90
+
+// #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
+// #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
 
 #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
-#define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
+#define FAST_VELOCITY_CHANGE_AMOUNT (0.5f / 2.0f)
 
 #define SLOW_VELOCITY_THRESHOLD 4
 #define SLOW_VELOCITY_CHANGE_AMOUNT (0.25f)
@@ -21,27 +28,27 @@ float expMap(float x, float x0, float x1, float y0, float y1, float exponent) {
   return y0 + t * (y1 - y0);
 }
 
-void setLimitsFromSpeed(float v) {
+void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
   if (abs(v) <= 0.02f) {
-    motor.voltage_limit = 0;
-    motor.current_limit = 0;
+    p_motor.voltage_limit = 0;
+    p_motor.current_limit = 0;
     return;
   }
 
   float scale = expMap(abs(v), 0.02f, MAX_MOTOR_SPEED, 1.0f/2.0f, 5.5f, 3.5);
-  Serial.print("scale: ");
-  Serial.println(scale);
+  // Serial.print("scale: ");
+  // Serial.println(scale);
 
-  motor.voltage_limit = 6.0f * scale;
-  motor.current_limit = 3.0f * scale;
+  p_motor.voltage_limit = 6.0f * scale;
+  p_motor.current_limit = 3.0f * scale;
 }
 
-void holdMotorVelocity(float p_desiredVelocity, uint32_t p_timeMs) {
+void holdMotorVelocity(float p_desiredVelocity, uint32_t p_timeMs, BLDCMotor &p_motor) {
   TickType_t startTime = xTaskGetTickCount();
 
   while((xTaskGetTickCount() - startTime) < pdMS_TO_TICKS(p_timeMs)) {
-    setLimitsFromSpeed(p_desiredVelocity);
-    motor.move(p_desiredVelocity);
+    setLimitsFromSpeed(p_desiredVelocity, p_motor);
+    p_motor.move(p_desiredVelocity);
 
     // todo play with this to make sure you also keep comms working
     taskYIELD();   // or a very tiny delay (10–50 µs)
@@ -63,7 +70,7 @@ void holdMotorVelocity(float p_desiredVelocity, uint32_t p_timeMs) {
 
 // todo
 // add a smaller ramp-up slope for small speeds
-float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_timeMs) {
+float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_timeMs, BLDCMotor& p_motor) {
   // stable and lower power
   // float velocityChangeAmount = 0.25*2;
   // float rampUpTime = 50 / 2;
@@ -84,7 +91,7 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
         velocityChangeAmount = FAST_VELOCITY_CHANGE_AMOUNT;
       }
 
-      holdMotorVelocity(velocity, rampUpTime);
+      holdMotorVelocity(velocity, rampUpTime, p_motor);
       velocity += velocityChangeAmount;
 
       if((xTaskGetTickCount() - startFunctionMoment) >= pdMS_TO_TICKS(p_timeMs)) {
@@ -101,7 +108,7 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
         velocityChangeAmount = FAST_VELOCITY_CHANGE_AMOUNT;
       }
 
-      holdMotorVelocity(velocity, rampUpTime);
+      holdMotorVelocity(velocity, rampUpTime, p_motor);
       velocity -= velocityChangeAmount;
 
       if((xTaskGetTickCount() - startFunctionMoment) >= pdMS_TO_TICKS(p_timeMs)) {
@@ -112,19 +119,48 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
   return velocity;
 }
 
-void taskPid(void *pvParameters) {
-  motor.KV_rating = 128;
-  driver.voltage_power_supply = 16; // change it
-  driver.init();
-  motor.linkDriver(&driver);
-  motor.init();
-  motor.voltage_limit = 6/3;
-  motor.current_limit = 3/3;
-  motor.phase_resistance = 14.4;
-  motor.phase_inductance = 0.0053;
+void initMotors(){
+  const int powerSupplyVoltage = 12;
+  g_driverX.voltage_power_supply = powerSupplyVoltage; // change it
+  g_driverX.init();
 
-  motor.torque_controller = TorqueControlType::voltage;
-  motor.controller = MotionControlType::velocity_openloop;
+  g_driverY.voltage_power_supply = powerSupplyVoltage; // change it
+  g_driverY.init();
+
+
+  g_motorX.KV_rating = 128;
+  g_motorX.linkDriver(&g_driverX);
+  g_motorX.init();
+  g_motorX.voltage_limit = 6/3;
+  g_motorX.current_limit = 3/3;
+  g_motorX.phase_resistance = 14.4;
+  g_motorX.phase_inductance = 0.0053;
+  g_motorX.torque_controller = TorqueControlType::voltage;
+  g_motorX.controller = MotionControlType::velocity_openloop;
+  
+  g_motorY.KV_rating = 128;
+  g_motorY.linkDriver(&g_driverY);
+  g_motorY.init();
+  g_motorY.voltage_limit = 6/3;
+  g_motorY.current_limit = 3/3;
+  g_motorY.phase_resistance = 14.4;
+  g_motorY.phase_inductance = 0.0053;
+  g_motorY.torque_controller = TorqueControlType::voltage;
+  g_motorY.controller = MotionControlType::velocity_openloop;
+
+  // g_motorZ.KV_rating = 128;
+  // g_motorZ.linkDriver(&driver);
+  // g_motorZ.init();
+  // g_motorZ.voltage_limit = 6/3;
+  // g_motorZ.current_limit = 3/3;
+  // g_motorZ.phase_resistance = 14.4;
+  // g_motorZ.phase_inductance = 0.0053;
+  // g_motorZ.torque_controller = TorqueControlType::voltage;
+  // g_motorZ.controller = MotionControlType::velocity_openloop;
+}
+
+void taskPid(void *pvParameters) {
+  initMotors();
 
   float maxVelocity = MAX_MOTOR_SPEED;
   float minVelocity = -MAX_MOTOR_SPEED;
@@ -136,20 +172,20 @@ void taskPid(void *pvParameters) {
   // ~10 RPM for velocity 1
 
   // time between PID commands
-  uint32_t maneouverTime = 50;
+  uint32_t maneouverTime = 25;
   while (1) {
     if(currentMotorSpeed >= maxVelocity) {
-      holdMotorVelocity(reachSpeed, 1000);
       reachSpeed = minVelocity;
     }
     if(currentMotorSpeed <= minVelocity){
-      holdMotorVelocity(minVelocity, 1000);
       reachSpeed = maxVelocity;
     }
 
-    currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime);
-    Serial.print("current motor speed: ");
-    Serial.println(currentMotorSpeed);
+    currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorX);
+    // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorY);
+    // Serial.print("current motor speed: ");
+    // Serial.println(currentMotorSpeed);
+    taskYIELD();
  }
 } 
 // 117 deg per second for input 1
