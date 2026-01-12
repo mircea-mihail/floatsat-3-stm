@@ -1,10 +1,15 @@
 #ifndef TASK_PID
 #define TASK_PID
 
-#define MOTOR_ENABLE_PIN PB4
-#define PWM1 PA8
-#define PWM2 PA9
-#define PWM3 PA10
+#define M1_ENABLE PB4
+#define M1_PWM1 PA8
+#define M1_PWM2 PA9
+#define M1_PWM3 PA10
+
+#define M2_ENABLE PB12      // 25
+#define M2_PWM1 PB13        // 26
+#define M2_PWM2 PB14        // 27
+#define M2_PWM3 PB15        // 28
 
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
