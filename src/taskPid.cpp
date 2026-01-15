@@ -4,7 +4,7 @@
 BLDCMotor g_motorX = BLDCMotor(7);
 BLDCMotor g_motorY = BLDCMotor(7);
 BLDCMotor g_motorZ = BLDCMotor(7);
-// ITS POLE PAIRS BRO
+
 BLDCDriver3PWM g_driverX = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
 BLDCDriver3PWM g_driverY = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENABLE);
 // BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
@@ -30,8 +30,9 @@ float expMap(float x, float x0, float x1, float y0, float y1, float exponent) {
 
 void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
   if (abs(v) <= 0.02f) {
-    p_motor.voltage_limit = 0;
-    p_motor.current_limit = 0;
+    // chat sais that 0 is too little? changed to 0.5
+    p_motor.voltage_limit = 0.25;
+    p_motor.current_limit = 0.25;
     return;
   }
 
@@ -48,9 +49,12 @@ void holdMotorVelocity(float p_desiredVelocity, uint32_t p_timeMs, BLDCMotor &p_
 
   while((xTaskGetTickCount() - startTime) < pdMS_TO_TICKS(p_timeMs)) {
     setLimitsFromSpeed(p_desiredVelocity, p_motor);
+
+    p_motor.loopFOC();
     p_motor.move(p_desiredVelocity);
 
     // todo play with this to make sure you also keep comms working
+    // vTaskDelay(pdMS_TO_TICKS(1));  
     taskYIELD();   // or a very tiny delay (10–50 µs)
   }
 }
@@ -126,7 +130,6 @@ void initMotors(){
 
   g_driverY.voltage_power_supply = powerSupplyVoltage; // change it
   g_driverY.init();
-
 
   g_motorX.KV_rating = 128;
   g_motorX.linkDriver(&g_driverX);
