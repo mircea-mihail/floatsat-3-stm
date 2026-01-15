@@ -8,8 +8,9 @@
 
 #define SERIAL_BAUD_RATE 115200
 
-struct pidCommand
-{
+// make them double
+// rename values to x y z
+struct pidCommand {
   String m_name = "";
   float m_value1 = 0;
   float m_value2 = 0;

@@ -12,7 +12,8 @@
 xSemaphoreHandle g_imuMutex;
 threeAxes g_imuData;
 
-
+xSemaphoreHandle g_pidMutex;
+pidCommand g_pidCommand;
 
 void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
@@ -23,6 +24,7 @@ void setup() {
 
   // create mutex for imu
   g_imuMutex = xSemaphoreCreateMutex();
+  g_pidMutex = xSemaphoreCreateMutex();
 
   xTaskCreate(taskPid, "pid", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskPid);
   xTaskCreate(taskCommunication, "communication", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskCommunication);
