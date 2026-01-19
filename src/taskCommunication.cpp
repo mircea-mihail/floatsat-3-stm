@@ -1,6 +1,8 @@
 #include "taskCommunication.h"
 
 // IMPORTANT - Right now the motor_value struct is only accessible here. I am working on making it glabal so taskPid.cpp can access it. Logic will be the same.
+extern pidCommand g_pidCommand;
+extern xSemaphoreHandle g_pidMutex;
 
 void taskCommunication(void *pvParameters)
 {
@@ -38,7 +40,7 @@ void taskCommunication(void *pvParameters)
         }
       }
 
-      if (character == '-') {
+      if (character == '~') {
         command.m_value3 = atof(message.c_str());
         message = "";
         count = 0;
@@ -49,6 +51,11 @@ void taskCommunication(void *pvParameters)
         Serial.print(command.m_value2);
         Serial.print(" ");
         Serial.println(command.m_value3);
+
+        if (xSemaphoreTake(g_pidMutex, portMAX_DELAY)) {
+          g_pidCommand = command;
+          xSemaphoreGive(g_pidMutex);
+        }
         command.resetValues();
       }
     }
