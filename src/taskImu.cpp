@@ -9,18 +9,19 @@ void taskImu(void *pvParameters){
     imuWire.begin();
     imuWire.setClock(400000);
 
-    Serial.println("Scanning I2C...");
+    // Serial.println("Scanning I2C...");
     for (byte addr = 1; addr < 127; addr++) {
         imuWire.beginTransmission(addr);
         if(!imuWire.endTransmission()){
-            Serial.print("available address");
-            Serial.println(addr);
+            // Serial.print("available address");
+            // Serial.println(addr);
         }
     }
 
     if(!imu.begin()) {
         while(true) {
-            Serial.println("failed to start imu");
+            // Serial.println("failed to start imu");
+            taskYIELD();
         }
     }
     satellitePosition satPos(imu);
@@ -30,11 +31,11 @@ void taskImu(void *pvParameters){
     while(true) {
         satPos.updateState();
 
-        Serial.print(g_imuData.m_x);
-        Serial.print(" ");
-        Serial.print(g_imuData.m_y);
-        Serial.print(" ");
-        Serial.println(g_imuData.m_z);
+        // Serial.print(g_imuData.m_x);
+        // Serial.print(" ");
+        // Serial.print(g_imuData.m_y);
+        // Serial.print(" ");
+        // Serial.println(g_imuData.m_z);
 
         //satPos.getMeasurementTime();
 
@@ -43,5 +44,6 @@ void taskImu(void *pvParameters){
         //     lastPrint = xTaskGetTickCount();
         //     satPos.printRotation();
         // }
+        taskYIELD();
     }
 }
