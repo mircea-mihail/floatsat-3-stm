@@ -7,7 +7,7 @@ BLDCMotor g_motorZ = BLDCMotor(7);
 
 BLDCDriver3PWM g_driverX = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
 BLDCDriver3PWM g_driverY = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENABLE);
-// BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
+BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 #define MAX_MOTOR_SPEED 90
 
 // #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
@@ -135,11 +135,15 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
 
 void initMotors(){
   const int powerSupplyVoltage = 12;
+  
   g_driverX.voltage_power_supply = powerSupplyVoltage; // change it
   g_driverX.init();
 
   g_driverY.voltage_power_supply = powerSupplyVoltage; // change it
   g_driverY.init();
+
+  g_driverZ.voltage_power_supply = powerSupplyVoltage; // ADD THIS 
+  g_driverZ.init();
 
   g_motorX.KV_rating = 128;
   g_motorX.linkDriver(&g_driverX);
@@ -161,15 +165,15 @@ void initMotors(){
   g_motorY.torque_controller = TorqueControlType::voltage;
   g_motorY.controller = MotionControlType::velocity_openloop;
 
-  // g_motorZ.KV_rating = 128;
-  // g_motorZ.linkDriver(&driver);
-  // g_motorZ.init();
-  // g_motorZ.voltage_limit = 6/3;
-  // g_motorZ.current_limit = 3/3;
-  // g_motorZ.phase_resistance = 14.4;
-  // g_motorZ.phase_inductance = 0.0053;
-  // g_motorZ.torque_controller = TorqueControlType::voltage;
-  // g_motorZ.controller = MotionControlType::velocity_openloop;
+  g_motorZ.KV_rating = 128;
+  g_motorZ.linkDriver(&g_driverZ);
+  g_motorZ.init();
+  g_motorZ.voltage_limit = 6/3;
+  g_motorZ.current_limit = 3/3;
+  g_motorZ.phase_resistance = 14.4;
+  g_motorZ.phase_inductance = 0.0053;
+  g_motorZ.torque_controller = TorqueControlType::voltage;
+  g_motorZ.controller = MotionControlType::velocity_openloop;
 }
 
 void taskPid(void *pvParameters) {
@@ -189,6 +193,11 @@ void taskPid(void *pvParameters) {
   pidCommand command;
   threeAxes currentPosition;
 
+    // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorX);
+    // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorY);
+    // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorZ); //For testing motor Z
+    // Serial.print("current motor speed: ");
+    // Serial.println(currentMotorSpeed);
   command.resetValues();
 
   while (1) {

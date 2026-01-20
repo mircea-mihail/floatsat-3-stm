@@ -11,6 +11,11 @@
 #define M2_PWM2 PA0         // 27
 #define M2_PWM3 PA5         // 28
 
+#define M3_ENABLE PA6
+#define M3_PWM1 PB1    //PB6 Try these pins    
+#define M3_PWM2 PB0    //PB7
+#define M3_PWM3 PB5    //PB8
+
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
 #include <SimpleFOC.h>
