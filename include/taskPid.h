@@ -15,6 +15,8 @@
 #include <STM32FreeRTOS.h>
 #include <SimpleFOC.h>
 #include <SimpleFOCDrivers.h>
+#include "taskCommunication.h"
+#include "satellitePosition.h"
 // #include "encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.h"
 
 extern BLDCMotor motor;
