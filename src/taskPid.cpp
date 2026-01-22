@@ -13,11 +13,12 @@ BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 // #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
 // #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
 
-#define FAST_RAMP_UP_TIME (50.0f / 2.15f)
-#define FAST_VELOCITY_CHANGE_AMOUNT (0.5f / 2.0f)
+// #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
+#define FAST_RAMP_UP_TIME 3.0
+#define FAST_VELOCITY_CHANGE_AMOUNT (0.5f / 15.0f)
 
 #define SLOW_VELOCITY_THRESHOLD 4
-#define SLOW_VELOCITY_CHANGE_AMOUNT (0.25f)
+#define SLOW_VELOCITY_CHANGE_AMOUNT (0.15f)
 
 extern pidCommand g_pidCommand;
 extern xSemaphoreHandle g_pidMutex;
@@ -98,7 +99,7 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
 
   if(velocity <= p_desiredVelocity) {
     while(velocity <= p_desiredVelocity) {
-      if(velocity < SLOW_VELOCITY_THRESHOLD && velocityChangeAmount != SLOW_VELOCITY_CHANGE_AMOUNT){
+      if(abs(velocity) < SLOW_VELOCITY_THRESHOLD && velocityChangeAmount != SLOW_VELOCITY_CHANGE_AMOUNT){
         velocityChangeAmount = SLOW_VELOCITY_CHANGE_AMOUNT;
       }
       else if(velocityChangeAmount != FAST_VELOCITY_CHANGE_AMOUNT){
@@ -115,7 +116,7 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
   }
   else {
     while(velocity >= p_desiredVelocity) {
-      if(velocity < SLOW_VELOCITY_THRESHOLD && velocityChangeAmount != SLOW_VELOCITY_CHANGE_AMOUNT){
+      if(abs(velocity) < SLOW_VELOCITY_THRESHOLD && velocityChangeAmount != SLOW_VELOCITY_CHANGE_AMOUNT){
         velocityChangeAmount = SLOW_VELOCITY_CHANGE_AMOUNT;
       }
       else if(velocityChangeAmount != FAST_VELOCITY_CHANGE_AMOUNT){
@@ -179,8 +180,8 @@ void initMotors(){
 void taskPid(void *pvParameters) {
   initMotors();
 
-  float maxVelocity = MAX_MOTOR_SPEED;
-  float minVelocity = -MAX_MOTOR_SPEED;
+  float maxVelocity = MAX_MOTOR_SPEED/2;
+  float minVelocity = -MAX_MOTOR_SPEED/2;
   float reachSpeed = maxVelocity;
   float currentMotorSpeed = 0;
 
@@ -189,9 +190,9 @@ void taskPid(void *pvParameters) {
   // ~10 RPM for velocity 1
 
   // time between PID commands
-  uint32_t maneouverTime = 35;
+  float maneouverTime = FAST_RAMP_UP_TIME * 2;
   pidCommand command;
-  threeAxes currentPosition;
+  threeAxes currentSpeed;
 
     // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorX);
     // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorY);
@@ -212,18 +213,27 @@ void taskPid(void *pvParameters) {
       xSemaphoreGive(g_pidMutex);
    }
 
-    // if(currentMotorSpeed >= maxVelocity) {
-    //   reachSpeed = minVelocity;
-    // }
-    // if(currentMotorSpeed <= minVelocity){
-    //   reachSpeed = maxVelocity;
-    // }
-
-    Serial.print("command");
-    Serial.println(command.m_value1);
-    currentPosition.m_x = rampMotorUp(currentPosition.m_x, command.m_value1, maneouverTime, g_motorX);
+    // ///////////////////////////////////// test motors:  
+    if(currentSpeed.m_x >= maxVelocity - FAST_VELOCITY_CHANGE_AMOUNT * 2) {
+      reachSpeed = minVelocity;
+    }
+    if(currentSpeed.m_x <= minVelocity + FAST_VELOCITY_CHANGE_AMOUNT * 2){
+      reachSpeed = maxVelocity;
+    }
+    currentSpeed.m_x = rampMotorUp(currentSpeed.m_x, reachSpeed, maneouverTime, g_motorX);
+    currentSpeed.m_y = rampMotorUp(currentSpeed.m_y, reachSpeed, maneouverTime, g_motorY);
+    currentSpeed.m_y = rampMotorUp(currentSpeed.m_y, reachSpeed, maneouverTime, g_motorZ);
     Serial.print("current motor speed: ");
-    Serial.println(currentPosition.m_x);
+    Serial.println(currentSpeed.m_x);
+ 
+    // ///////////////////////////////////// command
+    // Serial.print("command");
+    // Serial.println(command.m_value1);
+    // currentPosition.m_x = rampMotorUp(currentPosition.m_x, command.m_value1, maneouverTime, g_motorX);
+    // Serial.print("current motor speed: ");
+    // Serial.println(currentPosition.m_x);
+
+
     taskYIELD();
  }
 } 

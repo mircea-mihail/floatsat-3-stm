@@ -18,6 +18,13 @@ pidCommand g_pidCommand;
 void setup() {
   Serial.begin(SERIAL_BAUD_RATE);
 
+  pinMode(M1_ENABLE, INPUT);
+  digitalWrite(M3_ENABLE, LOW);
+  pinMode(M2_ENABLE, INPUT);
+  digitalWrite(M3_ENABLE, LOW);
+  pinMode(M3_ENABLE, INPUT);
+  digitalWrite(M3_ENABLE, LOW);
+
   TaskHandle_t handleTaskPid = NULL;
   TaskHandle_t handleTaskCommunication = NULL;
   TaskHandle_t handleTaskImu = NULL;
@@ -27,8 +34,8 @@ void setup() {
   g_pidMutex = xSemaphoreCreateMutex();
 
   xTaskCreate(taskPid, "pid", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskPid);
-  xTaskCreate(taskCommunication, "communication", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskCommunication);
-  xTaskCreate(taskImu, "imu", 8192, NULL, DEFAULT_TASK_PRIORITY, &handleTaskImu);
+  // xTaskCreate(taskCommunication, "communication", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskCommunication);
+  // xTaskCreate(taskImu, "imu", 8192, NULL, DEFAULT_TASK_PRIORITY, &handleTaskImu);
 
   vTaskStartScheduler();
 }
