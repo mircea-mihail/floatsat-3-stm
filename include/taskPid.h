@@ -17,11 +17,11 @@
 #define M3_PWM2 PB7
 #define M3_PWM3 PB8
 
-
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
 #include <SimpleFOC.h>
 #include <SimpleFOCDrivers.h>
+#include <deque>
 #include "taskCommunication.h"
 #include "satellitePosition.h"
 // #include "encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.h"
@@ -29,6 +29,9 @@
 extern BLDCMotor motor;
 extern BLDCDriver3PWM driver;
 extern LowsideCurrentSense currentSense;
+
+extern xSemaphoreHandle g_imuMutex;
+extern threeAxes g_imuData;
 
 void taskPid(void *pvParameters);
 // void taskCalc();

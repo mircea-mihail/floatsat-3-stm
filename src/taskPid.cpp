@@ -14,11 +14,15 @@ BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 // #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
 
 // #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
-#define FAST_RAMP_UP_TIME 3.0
+#define FAST_RAMP_UP_TIME 15.0
 #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f / 15.0f)
 
 #define SLOW_VELOCITY_THRESHOLD 4
 #define SLOW_VELOCITY_CHANGE_AMOUNT (0.15f)
+
+const float kp = 1;
+const float ki = 1;
+const float kd = 1;
 
 extern pidCommand g_pidCommand;
 extern xSemaphoreHandle g_pidMutex;
@@ -190,41 +194,62 @@ void taskPid(void *pvParameters) {
   // ~10 RPM for velocity 1
 
   // time between PID commands
-  float maneouverTime = FAST_RAMP_UP_TIME * 2;
+  float maneouverTime = FAST_RAMP_UP_TIME;
   pidCommand command;
-  threeAxes currentSpeed;
+  threeAxes currentMotorVelocity;
+  threeAxes desiredMotorVelocity;
 
-    // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorX);
-    // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorY);
-    // currentMotorSpeed = rampMotorUp(currentMotorSpeed, reachSpeed, maneouverTime, g_motorZ); //For testing motor Z
-    // Serial.print("current motor speed: ");
-    // Serial.println(currentMotorSpeed);
+	int prevPosIdx = 0;
+	int writePosIdx = 0;
+  const int maxPrevPos = 10;
+  threeAxes previousPositions[maxPrevPos ];
+  threeAxes currentPosition;
+  threeAxes desiredPosition;
+
   command.resetValues();
 
   while (1) {
+    // Get PID command from task communication (working)
     if(xSemaphoreTake(g_pidMutex, 0)) {
       if (g_pidCommand.m_name != "") {
         command = g_pidCommand;
         g_pidCommand.resetValues();
 
+        desiredPosition.m_x = command.m_value1;
+        desiredPosition.m_y = command.m_value2;
+        desiredPosition.m_z = command.m_value3;
+
         // Serial.print("command");
         // Serial.println(command.m_value1);
       }
       xSemaphoreGive(g_pidMutex);
-   }
+    }
+
+    // get Current position
+    // todo change from 0 to a fraction of the motor changing
+    if (xSemaphoreTake(g_imuMutex, 0)){
+      prevPosIdx = writePosIdx;
+      previousPositions[prevPosIdx] = currentPosition;
+      writePosIdx = (writePosIdx + 1) % maxPrevPos;
+
+      currentPosition = g_imuData;
+      xSemaphoreGive(g_imuMutex);
+    }
 
     // ///////////////////////////////////// test motors:  
-    if(currentSpeed.m_x >= maxVelocity - FAST_VELOCITY_CHANGE_AMOUNT * 2) {
+    if(currentMotorVelocity.m_z >= maxVelocity - FAST_VELOCITY_CHANGE_AMOUNT * 2) {
       reachSpeed = minVelocity;
     }
-    if(currentSpeed.m_x <= minVelocity + FAST_VELOCITY_CHANGE_AMOUNT * 2){
+    if(currentMotorVelocity.m_z <= minVelocity + FAST_VELOCITY_CHANGE_AMOUNT * 2){
       reachSpeed = maxVelocity;
     }
-    currentSpeed.m_x = rampMotorUp(currentSpeed.m_x, reachSpeed, maneouverTime, g_motorX);
-    currentSpeed.m_y = rampMotorUp(currentSpeed.m_y, reachSpeed, maneouverTime, g_motorY);
-    currentSpeed.m_y = rampMotorUp(currentSpeed.m_y, reachSpeed, maneouverTime, g_motorZ);
+
+    currentMotorVelocity.m_x = rampMotorUp(currentMotorVelocity.m_x, reachSpeed, maneouverTime, g_motorX);
+    currentMotorVelocity.m_y = rampMotorUp(currentMotorVelocity.m_y, reachSpeed, maneouverTime, g_motorY);
+    currentMotorVelocity.m_z = rampMotorUp(currentMotorVelocity.m_z, reachSpeed, maneouverTime, g_motorZ);
+
     Serial.print("current motor speed: ");
-    Serial.println(currentSpeed.m_x);
+    Serial.println(currentMotorVelocity.m_x);
  
     // ///////////////////////////////////// command
     // Serial.print("command");
