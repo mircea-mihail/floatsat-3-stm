@@ -20,7 +20,7 @@ void taskImu(void *pvParameters){
 
     if(!imu.begin()) {
         while(true) {
-            // Serial.println("failed to start imu");
+            Serial.println("failed to start imu");
             taskYIELD();
         }
     }
