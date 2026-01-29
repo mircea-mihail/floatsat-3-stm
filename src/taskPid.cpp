@@ -8,17 +8,24 @@ BLDCMotor g_motorZ = BLDCMotor(7);
 BLDCDriver3PWM g_driverX = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
 BLDCDriver3PWM g_driverY = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENABLE);
 BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
-#define MAX_MOTOR_SPEED 90
+// #define MAX_MOTOR_SPEED 70
+#define MAX_MOTOR_SPEED 42
 
 // #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
 // #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
 
-// #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
-#define FAST_RAMP_UP_TIME 15.0
-#define FAST_VELOCITY_CHANGE_AMOUNT (0.5f / 15.0f)
+// loses control at 50
+// #define MOTOR_SCALE_DOWN_FACTOR 4
+// #define FAST_RAMP_UP_TIME (50.0f / 2.15f / MOTOR_SCALE_DOWN_FACTOR)
+// #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f / MOTOR_SCALE_DOWN_FACTOR)
+
+// ms
+#define FAST_RAMP_UP_TIME 4
+// rad per sec
+#define FAST_VELOCITY_CHANGE_AMOUNT 0.05
 
 #define SLOW_VELOCITY_THRESHOLD 4
-#define SLOW_VELOCITY_CHANGE_AMOUNT (0.15f)
+#define SLOW_VELOCITY_CHANGE_AMOUNT FAST_VELOCITY_CHANGE_AMOUNT
 
 const float kp = 1;
 const float ki = 1;
@@ -44,7 +51,17 @@ void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
     return;
   }
 
-  float scale = expMap(abs(v), 0.02f, MAX_MOTOR_SPEED, 1.0f/2.0f, 5.5f, 3.5);
+  // const float multiple = 5;
+  // const float multiple = 4;
+  // const float smallest_scale = 0.5 * multiple;
+  // const float largest_scale = 5.5 * multiple;
+  // const float exponent = 3.5;
+  // const float exponent = 4.5;
+  const float smallest_scale = 3;
+  const float largest_scale = 20;
+  const float exponent = 3.5;
+
+  float scale = expMap(abs(v), 0.02f, MAX_MOTOR_SPEED, smallest_scale, largest_scale, exponent);
   // Serial.print("scale: ");
   // Serial.println(scale);
 
@@ -58,7 +75,6 @@ void holdMotorVelocity(float p_desiredVelocity, uint32_t p_timeMs, BLDCMotor &p_
   while((xTaskGetTickCount() - startTime) < pdMS_TO_TICKS(p_timeMs)) {
     setLimitsFromSpeed(p_desiredVelocity, p_motor);
 
-    p_motor.loopFOC();
     p_motor.move(p_desiredVelocity);
 
     // todo play with this to make sure you also keep comms working
@@ -140,15 +156,19 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
 
 void initMotors(){
   const int powerSupplyVoltage = 12;
+  const int pwmFrequency = 20000;
   
   g_driverX.voltage_power_supply = powerSupplyVoltage; // change it
   g_driverX.init();
+  g_driverX.pwm_frequency = pwmFrequency;
 
   g_driverY.voltage_power_supply = powerSupplyVoltage; // change it
   g_driverY.init();
+  g_driverY.pwm_frequency = pwmFrequency;
 
   g_driverZ.voltage_power_supply = powerSupplyVoltage; // ADD THIS 
   g_driverZ.init();
+  g_driverZ.pwm_frequency = pwmFrequency;
 
   g_motorX.KV_rating = 128;
   g_motorX.linkDriver(&g_driverX);
@@ -184,8 +204,8 @@ void initMotors(){
 void taskPid(void *pvParameters) {
   initMotors();
 
-  float maxVelocity = MAX_MOTOR_SPEED/2;
-  float minVelocity = -MAX_MOTOR_SPEED/2;
+  float maxVelocity = MAX_MOTOR_SPEED;
+  float minVelocity = -MAX_MOTOR_SPEED;
   float reachSpeed = maxVelocity;
   float currentMotorSpeed = 0;
 
@@ -209,6 +229,10 @@ void taskPid(void *pvParameters) {
   command.resetValues();
 
   while (1) {
+    g_motorX.loopFOC();
+    g_motorY.loopFOC();
+    g_motorZ.loopFOC();
+
     // Get PID command from task communication (working)
     if(xSemaphoreTake(g_pidMutex, 0)) {
       if (g_pidCommand.m_name != "") {
@@ -235,6 +259,12 @@ void taskPid(void *pvParameters) {
       currentPosition = g_imuData;
       xSemaphoreGive(g_imuMutex);
     }
+    Serial.print("current position: x = ");
+    Serial.print(currentPosition.m_x);
+    Serial.print(", y = ");
+    Serial.print(currentPosition.m_y);
+    Serial.print(", z = ");
+    Serial.println(currentPosition.m_z);
 
     // ///////////////////////////////////// test motors:  
     if(currentMotorVelocity.m_z >= maxVelocity - FAST_VELOCITY_CHANGE_AMOUNT * 2) {
@@ -248,8 +278,8 @@ void taskPid(void *pvParameters) {
     currentMotorVelocity.m_y = rampMotorUp(currentMotorVelocity.m_y, reachSpeed, maneouverTime, g_motorY);
     currentMotorVelocity.m_z = rampMotorUp(currentMotorVelocity.m_z, reachSpeed, maneouverTime, g_motorZ);
 
-    Serial.print("current motor speed: ");
-    Serial.println(currentMotorVelocity.m_x);
+    // Serial.print("current motor speed: ");
+    // Serial.println(currentMotorVelocity.m_x);
  
     // ///////////////////////////////////// command
     // Serial.print("command");
