@@ -10,6 +10,7 @@ BLDCDriver3PWM g_driverY = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENABLE);
 BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 // #define MAX_MOTOR_SPEED 70
 #define MAX_MOTOR_SPEED 42
+#define MIN_MOTOR_SPEED 0.02
 
 // #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
 // #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
@@ -20,12 +21,12 @@ BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 // #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f / MOTOR_SCALE_DOWN_FACTOR)
 
 // ms
-#define FAST_RAMP_UP_TIME 4
+#define RAMP_UP_TIME 4
 // rad per sec
-#define FAST_VELOCITY_CHANGE_AMOUNT 0.05
+// #define FAST_VELOCITY_CHANGE_AMOUNT 0.05
+#define VELOCITY_CHANGE_AMOUNT 0.02
 
 #define SLOW_VELOCITY_THRESHOLD 4
-#define SLOW_VELOCITY_CHANGE_AMOUNT FAST_VELOCITY_CHANGE_AMOUNT
 
 const float kp = 1;
 const float ki = 1;
@@ -36,6 +37,12 @@ extern xSemaphoreHandle g_pidMutex;
 
 Commander command = Commander(Serial);
 
+float linMap(float x, float x0, float x1, float y0, float y1) {
+  x = constrain(x, x0, x1);
+  float t = (x - x0) / (x1 - x0);   // normalize 0..1
+  return y0 + t * (y1 - y0);
+}
+
 float expMap(float x, float x0, float x1, float y0, float y1, float exponent) {
   x = constrain(x, x0, x1);
   float t = (x - x0) / (x1 - x0);   // normalize 0..1
@@ -44,10 +51,10 @@ float expMap(float x, float x0, float x1, float y0, float y1, float exponent) {
 }
 
 void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
-  if (abs(v) <= 0.02f) {
+  if (abs(v) <= MIN_MOTOR_SPEED) {
     // chat sais that 0 is too little? changed to 0.5
     p_motor.voltage_limit = 0;
-    p_motor.current_limit = 0;
+    // p_motor.current_limit = 0;
     return;
   }
 
@@ -57,16 +64,15 @@ void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
   // const float largest_scale = 5.5 * multiple;
   // const float exponent = 3.5;
   // const float exponent = 4.5;
-  const float smallest_scale = 3;
-  const float largest_scale = 20;
-  const float exponent = 3.5;
+  const float smallestVolts = 3;
+  const float largestVolts = 12;
 
-  float scale = expMap(abs(v), 0.02f, MAX_MOTOR_SPEED, smallest_scale, largest_scale, exponent);
+  float volts = linMap(abs(v), MIN_MOTOR_SPEED, MAX_MOTOR_SPEED, smallestVolts, largestVolts);
   // Serial.print("scale: ");
   // Serial.println(scale);
 
-  p_motor.voltage_limit = 6.0f * scale;
-  p_motor.current_limit = 3.0f * scale;
+  p_motor.voltage_limit = volts;
+  // p_motor.current_limit = 3.0f * scale;
 }
 
 void holdMotorVelocity(float p_desiredVelocity, uint32_t p_timeMs, BLDCMotor &p_motor) {
@@ -105,8 +111,8 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
   float velocity = p_initialVelocity;
 
   // high performance 
-  float velocityChangeAmount = FAST_VELOCITY_CHANGE_AMOUNT;
-  float rampUpTime = FAST_RAMP_UP_TIME;
+  float velocityChangeAmount = VELOCITY_CHANGE_AMOUNT;
+  float rampUpTime = RAMP_UP_TIME;
 
   TickType_t startFunctionMoment = xTaskGetTickCount();
 
@@ -119,13 +125,6 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
 
   if(velocity <= p_desiredVelocity) {
     while(velocity <= p_desiredVelocity) {
-      if(abs(velocity) < SLOW_VELOCITY_THRESHOLD && velocityChangeAmount != SLOW_VELOCITY_CHANGE_AMOUNT){
-        velocityChangeAmount = SLOW_VELOCITY_CHANGE_AMOUNT;
-      }
-      else if(velocityChangeAmount != FAST_VELOCITY_CHANGE_AMOUNT){
-        velocityChangeAmount = FAST_VELOCITY_CHANGE_AMOUNT;
-      }
-
       holdMotorVelocity(velocity, rampUpTime, p_motor);
       velocity += velocityChangeAmount;
 
@@ -136,13 +135,6 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
   }
   else {
     while(velocity >= p_desiredVelocity) {
-      if(abs(velocity) < SLOW_VELOCITY_THRESHOLD && velocityChangeAmount != SLOW_VELOCITY_CHANGE_AMOUNT){
-        velocityChangeAmount = SLOW_VELOCITY_CHANGE_AMOUNT;
-      }
-      else if(velocityChangeAmount != FAST_VELOCITY_CHANGE_AMOUNT){
-        velocityChangeAmount = FAST_VELOCITY_CHANGE_AMOUNT;
-      }
-
       holdMotorVelocity(velocity, rampUpTime, p_motor);
       velocity -= velocityChangeAmount;
 
@@ -174,7 +166,7 @@ void initMotors(){
   g_motorX.linkDriver(&g_driverX);
   g_motorX.init();
   g_motorX.voltage_limit = 6/3;
-  g_motorX.current_limit = 3/3;
+  // g_motorX.current_limit = 3/3;
   g_motorX.phase_resistance = 14.4;
   g_motorX.phase_inductance = 0.0053;
   g_motorX.torque_controller = TorqueControlType::voltage;
@@ -184,7 +176,7 @@ void initMotors(){
   g_motorY.linkDriver(&g_driverY);
   g_motorY.init();
   g_motorY.voltage_limit = 6/3;
-  g_motorY.current_limit = 3/3;
+  // g_motorY.current_limit = 3/3;
   g_motorY.phase_resistance = 14.4;
   g_motorY.phase_inductance = 0.0053;
   g_motorY.torque_controller = TorqueControlType::voltage;
@@ -194,7 +186,7 @@ void initMotors(){
   g_motorZ.linkDriver(&g_driverZ);
   g_motorZ.init();
   g_motorZ.voltage_limit = 6/3;
-  g_motorZ.current_limit = 3/3;
+  // g_motorZ.current_limit = 3/3;
   g_motorZ.phase_resistance = 14.4;
   g_motorZ.phase_inductance = 0.0053;
   g_motorZ.torque_controller = TorqueControlType::voltage;
@@ -214,7 +206,7 @@ void taskPid(void *pvParameters) {
   // ~10 RPM for velocity 1
 
   // time between PID commands
-  float maneouverTime = FAST_RAMP_UP_TIME;
+  float maneouverTime = RAMP_UP_TIME;
   pidCommand command;
   threeAxes currentMotorVelocity;
   threeAxes desiredMotorVelocity;
@@ -267,10 +259,10 @@ void taskPid(void *pvParameters) {
     Serial.println(currentPosition.m_z);
 
     // ///////////////////////////////////// test motors:  
-    if(currentMotorVelocity.m_z >= maxVelocity - FAST_VELOCITY_CHANGE_AMOUNT * 2) {
+    if(currentMotorVelocity.m_z >= maxVelocity - VELOCITY_CHANGE_AMOUNT * 2) {
       reachSpeed = minVelocity;
     }
-    if(currentMotorVelocity.m_z <= minVelocity + FAST_VELOCITY_CHANGE_AMOUNT * 2){
+    if(currentMotorVelocity.m_z <= minVelocity + VELOCITY_CHANGE_AMOUNT * 2){
       reachSpeed = maxVelocity;
     }
 
