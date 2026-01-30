@@ -1,26 +1,21 @@
 #include "satellitePosition.h"
-#include <MahonyAHRS.h>
 
 //////////////////////////////////// COMPUTE POSITION
 void satellitePosition::updateState() {
-    if (xTaskGetTickCount() < m_prevStateMoment + pdMS_TO_TICKS(MAHONY_UPDATE_FREQ)) {
-        return;
-    }
+    // const float gyroScale = 3.14159f / 180.0f;
+
     if(m_imu->gyroscopeAvailable() && m_imu->accelerationAvailable()){
         TickType_t currStateMoment = xTaskGetTickCount();
        
-        float velX, velY, velZ;
-        m_imu->readGyroscope(velX, velY, velZ);
+        float gx, gy, gz;
+        m_imu->readGyroscope(gx, gy, gz);
 
-        // Mahony filter expects gyroscope data in radians/s
-        float gyroScale = 3.14159f / 180.0f;
-
-        // read accelerometer and magnetometer data
         float ax, ay, az;
         m_imu->readAcceleration(ax, ay, az);
         
         float mx, my, mz;
-        // use the magnetic field as a low pass and update the filter with only new acceleration and gyro data
+
+        // if magnetometer data not available feed stale values to keep high update rate to the algorithm
         if(m_imu->magneticFieldAvailable()){
             m_imu->readMagneticField(mx, my, mz);  
             m_prevMagneticData.m_x = mx;
@@ -31,38 +26,24 @@ void satellitePosition::updateState() {
             my = m_prevMagneticData.m_y;
             mz = m_prevMagneticData.m_z;
         }
-        
-        // Update Mahony filter
-        mahonyFilter.update(velX * gyroScale, velY * gyroScale, velZ * gyroScale,
-            ax, ay, az,
-            mx, my, mz);
 
-        // applying the mutex to protect imu readings
+        // to match the refference frame of the filter gx and gy must be flipped
+        sfDeltaT = sensorFusion.deltatUpdate();
+        sensorFusion.MadgwickUpdate(-DEG_TO_RAD * gx, -DEG_TO_RAD * gy, DEG_TO_RAD * gz, ax, ay, az, mx, my, mz, sfDeltaT);
+
         if (g_imuMutex != NULL) {
-            if (xSemaphoreTake(g_imuMutex, MAHONY_UPDATE_FREQ/2)){
-                g_imuData.m_x = mahonyFilter.getRoll();
-                g_imuData.m_y = mahonyFilter.getPitch();
-                g_imuData.m_z = mahonyFilter.getYaw();
+            if (xSemaphoreTake(g_imuMutex, 0)){
+                g_imuData.m_x = sensorFusion.getYaw();
+                g_imuData.m_y = sensorFusion.getPitch();
+                g_imuData.m_z = sensorFusion.getRoll();
 
                 xSemaphoreGive(g_imuMutex);
             }
         }
-
-        m_prevStateMoment = currStateMoment;
     }
 }
 
 /////////////////////////// PRINT METHODS
-
-void satellitePosition::printRotation() {
-    Serial.print("rotation:");
-    Serial.print("x: ");
-    Serial.print(m_rotation.m_x);
-    Serial.print("\ty: ");
-    Serial.print(m_rotation.m_y);
-    Serial.print("\tz: ");
-    Serial.println(m_rotation.m_z);
-}
 
 void satellitePosition::printAccReading() {
     float x, y, z;

@@ -1,15 +1,12 @@
+// use sensor fusion
 #ifndef SATELLITE_POSITION
 #define SATELLITE_POSITION
 
 #include <Arduino.h>
 #include <STM32FreeRTOS.h>
 #include <Arduino_LSM9DS1.h>
-#include <MahonyAHRS.h>
+#include "SensorFusion.h"
 
-#define MAHONY_UPDATE_FREQ 10
-
-const double MS_TO_S = 1000.0;
-const float ALLOWED_ERROR_FACTOR = 2;
 
 // struct to hold three axes data
 struct threeAxes{
@@ -23,25 +20,23 @@ extern xSemaphoreHandle g_imuMutex;
 extern threeAxes g_imuData;
 
 class satellitePosition {
-    Mahony mahonyFilter;
-    float m_freq = MAHONY_UPDATE_FREQ;
-    float m_timePerMeasurement = MAHONY_UPDATE_FREQ;
+    // Mahony mahonyFilter;
+    SF sensorFusion;
+    float sfDeltaT;
 
+    // imu sensor performance testing
     TickType_t m_testPrevMeasurementTime = 0;
     int m_testMeasurementCount = 0;
     uint64_t m_testMeasurementSumTime = 0;
 
-    TickType_t m_prevStateMoment = 0;
-    threeAxes m_rotation; // deg
     LSM9DS1Class *m_imu;
 
-    threeAxes m_imuData;
+    // magnetometer is slower than gyro and acc, so i'm using prev mag reading if mag not ready
     threeAxes m_prevMagneticData;
 
 public:
     satellitePosition(LSM9DS1Class p_imu){
         m_imu = &p_imu;
-        mahonyFilter.begin(m_freq); 
     }
 
     // getters
@@ -50,13 +45,12 @@ public:
     // compute position functions
     void updateState();
 
-    // print mothods
-    void printRotation();
+    // print methods
     void printAccReading();
     void printGyroReading();
     void printMagneticField();
-    // This function is to compute the time needed for 10 measurments and how it varies over time to choose the best frequency which is 200Hz
 
+    // This function is to compute the time needed for 10 measurments and how it varies over time to choose the best frequency which is 200Hz
     // called getMeasurement time for acc, gyro and mag -> got ready every 51, chose 55 ms
     // called getMeasurement time for acc, gyro and mag -> got ready every 8-9 ms, chose 10ms
     void getMeasurementTime() {

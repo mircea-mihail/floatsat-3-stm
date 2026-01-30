@@ -1,7 +1,7 @@
 #include "taskImu.h"
 
 void taskImu(void *pvParameters){
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    // vTaskDelay(pdMS_TO_TICKS(2000));
 
     TwoWire imuWire(IMU_SDA, IMU_SCL);
     LSM9DS1Class imu(imuWire);
@@ -9,14 +9,11 @@ void taskImu(void *pvParameters){
     imuWire.begin();
     imuWire.setClock(400000);
 
-    // Serial.println("Scanning I2C...");
-    for (byte addr = 1; addr < 127; addr++) {
-        imuWire.beginTransmission(addr);
-        if(!imuWire.endTransmission()){
-            // Serial.print("available address");
-            // Serial.println(addr);
-        }
-    }
+    // for (byte addr = 1; addr < 127; addr++) {
+    //     imuWire.beginTransmission(addr);
+    //     if(!imuWire.endTransmission()){
+    //     }
+    // }
 
     if(!imu.begin()) {
         while(true) {
@@ -31,13 +28,8 @@ void taskImu(void *pvParameters){
     while(true) {
         satPos.updateState();
 
-        // Serial.print(g_imuData.m_x);
-        // Serial.print(" ");
-        // Serial.print(g_imuData.m_y);
-        // Serial.print(" ");
-        // Serial.println(g_imuData.m_z);
-
-        //satPos.getMeasurementTime();
+        // code for finding out how long it takes to have gyro, acceleration and magnetometer readings ready
+        // satPos.getMeasurementTime();
 
         // if((xTaskGetTickCount() - lastPrint) * portTICK_PERIOD_MS  > 2000)
         // {
