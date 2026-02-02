@@ -15,9 +15,15 @@ struct threeAxes{
     double m_z = 0;
 };
 
+struct attitude{
+    float m_yaw = 0;
+    float m_pitch = 0;
+    float m_roll = 0;
+};
+
 // mutex to protect imu readings
 extern xSemaphoreHandle g_imuMutex;
-extern threeAxes g_imuData;
+extern attitude g_satAttitude;
 
 class satellitePosition {
     // Mahony mahonyFilter;
