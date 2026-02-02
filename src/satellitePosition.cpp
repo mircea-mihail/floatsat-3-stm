@@ -33,9 +33,9 @@ void satellitePosition::updateState() {
 
         if (g_imuMutex != NULL) {
             if (xSemaphoreTake(g_imuMutex, 0)){
-                g_imuData.m_x = sensorFusion.getYaw();
-                g_imuData.m_y = sensorFusion.getPitch();
-                g_imuData.m_z = sensorFusion.getRoll();
+                g_satAttitude.m_yaw = sensorFusion.getYaw();
+                g_satAttitude.m_pitch = sensorFusion.getPitch();
+                g_satAttitude.m_roll = sensorFusion.getRoll();
 
                 xSemaphoreGive(g_imuMutex);
             }

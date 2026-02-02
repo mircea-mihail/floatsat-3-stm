@@ -10,7 +10,7 @@
 
 // mutex for imu 
 xSemaphoreHandle g_imuMutex;
-threeAxes g_imuData;
+attitude g_satAttitude;
 
 xSemaphoreHandle g_pidMutex;
 pidCommand g_pidCommand;
