@@ -7,6 +7,8 @@
 #include <Arduino_LSM9DS1.h>
 #include "SensorFusion.h"
 
+// only have degrees between -180 and 180 for pid sake (have it propo)
+#define CONVERT_DEGREES(deg) (((deg) > 180.0f) ? (- (360.0f - (deg))) : (deg))
 
 // struct to hold three axes data
 struct threeAxes{
