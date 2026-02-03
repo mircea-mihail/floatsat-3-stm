@@ -1,14 +1,15 @@
 #include "taskPid.h"
 //todo probably not in rad per second because it spun 7 times when in theory it should spin like 3 
 
-BLDCMotor g_motorX = BLDCMotor(7);
-BLDCMotor g_motorY = BLDCMotor(7);
-BLDCMotor g_motorZ = BLDCMotor(7);
+BLDCMotor g_motorYaw = BLDCMotor(7);
+BLDCMotor g_motorPitch = BLDCMotor(7);
+BLDCMotor g_motorRoll = BLDCMotor(7);
 
-BLDCDriver3PWM g_driverX = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
-BLDCDriver3PWM g_driverY = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENABLE);
-BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
-#define MAX_MOTOR_SPEED 90
+BLDCDriver3PWM g_driverYaw = BLDCDriver3PWM(M1_PWM1, M1_PWM2, M1_PWM3, M1_ENABLE);
+BLDCDriver3PWM g_driverPitch = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENABLE);
+BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
+// #define MAX_MOTOR_SPEED 90
+// #define MAX_MOTOR_SPEED 30
 #define MAX_MOTOR_SPEED 30
 #define MIN_MOTOR_SPEED 0.02
 
@@ -23,15 +24,22 @@ BLDCDriver3PWM g_driverZ = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 // ms
 #define RAMP_UP_TIME 0.1
 // rad per sec
-#define VELOCITY_CHANGE_AMOUNT 0.0005
-
+// #define VELOCITY_CHANGE_AMOUNT 0.0005
+#define VELOCITY_CHANGE_AMOUNT 0.0015 * 3
 #define MOTOR_MANUVER_TIME RAMP_UP_TIME 
-
 #define SLOW_VELOCITY_THRESHOLD 4
 
+#define MAX_PREV_ERRORS 10
+
+#define COMMAND_UPDATE_MILLIS 25
+
 const float kp = 1;
-const float ki = 1;
-const float kd = 1;
+
+const float ki = 0;
+const float kd = 10;
+
+// const float ki = 1/2.5;
+// const float kd = 2;
 
 extern pidCommand g_pidCommand;
 extern xSemaphoreHandle g_pidMutex;
@@ -66,6 +74,7 @@ void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
   // const float exponent = 3.5;
   // const float exponent = 4.5;
   const float smallestVolts = 6;
+  // todo change
   const float largestVolts = 20;
 
   float volts = linMap(abs(v), MIN_MOTOR_SPEED, MAX_MOTOR_SPEED, smallestVolts, largestVolts);
@@ -151,47 +160,90 @@ void initMotors(){
   const int pwmFrequency = 20000;
   const int ampLimit = 1;
   
-  g_driverX.voltage_power_supply = powerSupplyVoltage; // change it
-  g_driverX.init();
-  g_driverX.pwm_frequency = pwmFrequency;
+  g_driverYaw.voltage_power_supply = powerSupplyVoltage; // change it
+  g_driverYaw.init();
+  g_driverYaw.pwm_frequency = pwmFrequency;
 
-  g_driverY.voltage_power_supply = powerSupplyVoltage; // change it
-  g_driverY.init();
-  g_driverY.pwm_frequency = pwmFrequency;
+  g_driverPitch.voltage_power_supply = powerSupplyVoltage; // change it
+  g_driverPitch.init();
+  g_driverPitch.pwm_frequency = pwmFrequency;
 
-  g_driverZ.voltage_power_supply = powerSupplyVoltage; // ADD THIS 
-  g_driverZ.init();
-  g_driverZ.pwm_frequency = pwmFrequency;
+  g_driverRoll.voltage_power_supply = powerSupplyVoltage; // ADD THIS 
+  g_driverRoll.init();
+  g_driverRoll.pwm_frequency = pwmFrequency;
 
-  g_motorX.KV_rating = 128;
-  g_motorX.linkDriver(&g_driverX);
-  g_motorX.init();
-  g_motorX.voltage_limit = 6/3;
-  g_motorX.current_limit = ampLimit;
-  g_motorX.phase_resistance = 14.4;
-  g_motorX.phase_inductance = 0.0053;
-  g_motorX.torque_controller = TorqueControlType::voltage;
-  g_motorX.controller = MotionControlType::velocity_openloop;
+  g_motorYaw.KV_rating = 128;
+  g_motorYaw.linkDriver(&g_driverYaw);
+  g_motorYaw.init();
+  g_motorYaw.voltage_limit = 6/3;
+  g_motorYaw.current_limit = ampLimit;
+  g_motorYaw.phase_resistance = 14.4;
+  g_motorYaw.phase_inductance = 0.0053;
+  g_motorYaw.torque_controller = TorqueControlType::voltage;
+  g_motorYaw.controller = MotionControlType::velocity_openloop;
   
-  g_motorY.KV_rating = 128;
-  g_motorY.linkDriver(&g_driverY);
-  g_motorY.init();
-  g_motorY.voltage_limit = 6/3;
-  g_motorY.current_limit = ampLimit;
-  g_motorY.phase_resistance = 14.4;
-  g_motorY.phase_inductance = 0.0053;
-  g_motorY.torque_controller = TorqueControlType::voltage;
-  g_motorY.controller = MotionControlType::velocity_openloop;
+  g_motorPitch.KV_rating = 128;
+  g_motorPitch.linkDriver(&g_driverPitch);
+  g_motorPitch.init();
+  g_motorPitch.voltage_limit = 6/3;
+  g_motorPitch.current_limit = ampLimit;
+  g_motorPitch.phase_resistance = 14.4;
+  g_motorPitch.phase_inductance = 0.0053;
+  g_motorPitch.torque_controller = TorqueControlType::voltage;
+  g_motorPitch.controller = MotionControlType::velocity_openloop;
 
-  g_motorZ.KV_rating = 128;
-  g_motorZ.linkDriver(&g_driverZ);
-  g_motorZ.init();
-  g_motorZ.voltage_limit = 6/3;
-  g_motorZ.current_limit = ampLimit;
-  g_motorZ.phase_resistance = 14.4;
-  g_motorZ.phase_inductance = 0.0053;
-  g_motorZ.torque_controller = TorqueControlType::voltage;
-  g_motorZ.controller = MotionControlType::velocity_openloop;
+  g_motorRoll.KV_rating = 128;
+  g_motorRoll.linkDriver(&g_driverRoll);
+  g_motorRoll.init();
+  g_motorRoll.voltage_limit = 6/3;
+  g_motorRoll.current_limit = ampLimit;
+  g_motorRoll.phase_resistance = 14.4;
+  g_motorRoll.phase_inductance = 0.0053;
+  g_motorRoll.torque_controller = TorqueControlType::voltage;
+  g_motorRoll.controller = MotionControlType::velocity_openloop;
+}
+
+// returns a value between -maxpseed and maxspeed
+attitude getAttitudeError(attitude pos, attitude dest) {
+  attitude error;
+  error.m_pitch = dest.m_pitch - pos.m_pitch;
+  error.m_yaw = dest.m_yaw - pos.m_yaw;
+  error.m_roll = dest.m_roll - pos.m_roll;
+
+  while (error.m_pitch > 180)  error.m_pitch -= 360;
+  while (error.m_pitch <= -180) error.m_pitch += 360;
+
+  while (error.m_roll > 180)  error.m_roll -= 360;
+  while (error.m_roll <= -180) error.m_roll += 360;
+
+  while (error.m_yaw > 180)  error.m_yaw -= 360;
+  while (error.m_yaw <= -180) error.m_yaw += 360;
+
+  return error;
+}
+
+attitude normaliseToMaxspeed(attitude error) {
+  error.m_yaw = linMap(error.m_yaw, -180, 180, -MAX_MOTOR_SPEED, MAX_MOTOR_SPEED);
+  error.m_pitch = linMap(error.m_pitch, -180, 180, -MAX_MOTOR_SPEED, MAX_MOTOR_SPEED);
+  error.m_roll = linMap(error.m_roll, -180, 180, -MAX_MOTOR_SPEED, MAX_MOTOR_SPEED);
+
+  return error;
+}
+
+attitude getI(attitude errors[MAX_PREV_ERRORS]) {
+  attitude error_avg;
+
+  for( int i = 0; i < MAX_PREV_ERRORS; i++) {
+    error_avg.m_yaw += errors[i].m_yaw;
+    error_avg.m_pitch += errors[i].m_pitch;
+    error_avg.m_roll += errors[i].m_roll;
+  }
+
+  error_avg.m_yaw /= MAX_PREV_ERRORS;
+  error_avg.m_pitch /= MAX_PREV_ERRORS; 
+  error_avg.m_roll /= MAX_PREV_ERRORS;
+
+  return error_avg;
 }
 
 void taskPid(void *pvParameters) {
@@ -200,102 +252,106 @@ void taskPid(void *pvParameters) {
   float maxVelocity = MAX_MOTOR_SPEED;
   float minVelocity = -MAX_MOTOR_SPEED;
   float reachSpeed = maxVelocity;
-  float currentMotorSpeed = 0;
-
-  // holdMotorVelocity(4, 2000);
-  // 39 RPM for velocity 4
-  // ~10 RPM for velocity 1
 
   // time between PID commands
   float maneouverTime = MOTOR_MANUVER_TIME;
   pidCommand command;
-  threeAxes currentMotorVelocity;
-  threeAxes desiredMotorVelocity;
+  attitude currentMotorVelocity;
+  attitude desiredMotorVelocity;
 
 	int prevPosIdx = 0;
 	int writePosIdx = 0;
-  const int maxPrevPos = 10;
-  attitude prevAttitudes[maxPrevPos ];
-  attitude currAttitude;
-  threeAxes desiredPosition;
+
+  attitude prevAttErrors[MAX_PREV_ERRORS];
+  attitude prevAttitude;
+  attitude currentAttitude;
+  attitude desiredAttitude;
+  attitude attitudeError;
 
   command.resetValues();
-  bool always_false = false;
+  bool always_true = true;
 
+  TickType_t prevCommandTime = xTaskGetTickCount();
+  
   while (1) {
-    g_motorX.loopFOC();
-    g_motorY.loopFOC();
-    g_motorZ.loopFOC();
+    g_motorYaw.loopFOC();
+    g_motorPitch.loopFOC();
+    g_motorRoll.loopFOC();
 
-    if(always_false) {
-
-      // Get PID command from task communication (working)
+    // reconfigure control algorithm only every x ms
+    if((xTaskGetTickCount() - prevCommandTime) * portTICK_PERIOD_MS > COMMAND_UPDATE_MILLIS) {
+      // Get attitude command from task communication 
       if(xSemaphoreTake(g_pidMutex, 0)) {
         if (g_pidCommand.m_name != "") {
           command = g_pidCommand;
           g_pidCommand.resetValues();
 
-          desiredPosition.m_x = command.m_value1;
-          desiredPosition.m_y = command.m_value2;
-          desiredPosition.m_z = command.m_value3;
-
-          // Serial.print("command");
-          // Serial.println(command.m_value1);
+          desiredAttitude.m_pitch = command.m_value1;
+          desiredAttitude.m_roll = command.m_value2;
+          desiredAttitude.m_yaw = command.m_value3;
         }
         xSemaphoreGive(g_pidMutex);
       }
 
+      prevCommandTime = xTaskGetTickCount();
       // get Current position
       // todo change from 0 to a fraction of the motor changing
       if (xSemaphoreTake(g_imuMutex, 0)){
         prevPosIdx = writePosIdx;
-        prevAttitudes[prevPosIdx] = currAttitude;
-        writePosIdx = (writePosIdx + 1) % maxPrevPos;
+        prevAttErrors[prevPosIdx] = attitudeError;
+        writePosIdx = (writePosIdx + 1) % MAX_PREV_ERRORS;
 
-        currAttitude = g_satAttitude;
+        prevAttitude = currentAttitude;
+        currentAttitude = g_satAttitude;
+        attitudeError = getAttitudeError(currentAttitude, desiredAttitude);
         xSemaphoreGive(g_imuMutex);
       }
+
+      // ///////////////////////////////////// PID command:
+      attitude proportional = normaliseToMaxspeed(attitudeError);
+      attitude derivative = getAttitudeError(currentAttitude, prevAttitude);
+      attitude integrative = normaliseToMaxspeed(getI(prevAttErrors));
+      
+      desiredMotorVelocity.m_yaw = kp *  proportional.m_yaw + 
+        kd * derivative.m_yaw + 
+        ki * integrative.m_yaw;
+
+      // Serial.print("p: ");
+      // Serial.println(proportional.m_yaw * kp);
+      // Serial.print(", d: ");
+      // Serial.print(kd * derivative.m_yaw);
+      // Serial.print(", i: ");
+      // Serial.println(integrative.m_yaw * ki);
+
+      // Serial.print("desired velocity: ");
+      // Serial.print(desiredMotorVelocity.m_yaw);
+      // Serial.print(", p: ");
+      // Serial.print(proportional.m_yaw);
+      // Serial.print(", actual velocity: ");
+      // Serial.println(currentMotorVelocity.m_yaw);
     }
-    // Serial.print("current position: yaw = ");
-    // Serial.print(currAttitude.m_yaw);
-    // Serial.print(", pitch = ");
-    // Serial.print(currAttitude.m_pitch);
-    // Serial.print(", roll = ");
-    // Serial.println(currAttitude.m_roll);
 
-    // ///////////////////////////////////// PID command:
-
-    
+    currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, desiredMotorVelocity.m_yaw, maneouverTime, g_motorYaw);
 
     // ///////////////////////////////////// test motors:  
-    // if(currentMotorVelocity.m_x >= maxVelocity - VELOCITY_CHANGE_AMOUNT * 2) {
+    // if(currentMotorVelocity.m_yaw >= maxVelocity - VELOCITY_CHANGE_AMOUNT * 2) {
     //   reachSpeed = minVelocity;
     // }
-    // if(currentMotorVelocity.m_x <= minVelocity + VELOCITY_CHANGE_AMOUNT * 2){
+    // if(currentMotorVelocity.m_yaw <= minVelocity + VELOCITY_CHANGE_AMOUNT * 2){
     //   reachSpeed = maxVelocity;
     // }
 
-    if(currentMotorVelocity.m_z >= maxVelocity - VELOCITY_CHANGE_AMOUNT * 2) {
-      reachSpeed = minVelocity;
-    }
-    if(currentMotorVelocity.m_z <= minVelocity + VELOCITY_CHANGE_AMOUNT * 2){
-      reachSpeed = maxVelocity;
-    }
-
-    currentMotorVelocity.m_x = rampMotorUp(currentMotorVelocity.m_x, reachSpeed, maneouverTime, g_motorX);
-    currentMotorVelocity.m_y = rampMotorUp(currentMotorVelocity.m_y, reachSpeed, maneouverTime, g_motorY);
-    currentMotorVelocity.m_z = rampMotorUp(currentMotorVelocity.m_z, reachSpeed, maneouverTime, g_motorZ);
+    // currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, reachSpeed, maneouverTime, g_motorYaw);
+    // currentMotorVelocity.m_pitch = rampMotorUp(currentMotorVelocity.m_pitch, reachSpeed, maneouverTime, g_motorPitch);
+    // currentMotorVelocity.m_roll = rampMotorUp(currentMotorVelocity.m_roll, reachSpeed, maneouverTime, g_motorRoll);
 
     // Serial.print("current motor speed: ");
-    // Serial.println(currentMotorVelocity.m_x);
- 
-    Serial.print("current motor speed: ");
-    Serial.println(currentMotorVelocity.m_z);
+    // Serial.println(currentMotorVelocity.m_yaw);
  
     // ///////////////////////////////////// command
     // Serial.print("command");
     // Serial.println(command.m_value1);
-    // currentPosition.m_x = rampMotorUp(currentPosition.m_x, command.m_value1, maneouverTime, g_motorX);
+    // currentPosition.m_x = rampMotorUp(currentPosition.m_x, command.m_value1, maneouverTime, g_motorYaw);
     // Serial.print("current motor speed: ");
     // Serial.println(currentPosition.m_x);
 
