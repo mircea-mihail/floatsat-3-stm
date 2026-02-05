@@ -13,6 +13,7 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 #define MAX_MOTOR_SPEED 30
 #define MIN_MOTOR_SPEED 0.02
 
+#define MAX_SATELLITE_SPEED 6 // degrees per second
 // #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
 // #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
 
@@ -31,7 +32,7 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 
 #define MAX_PREV_ERRORS 10
 
-#define COMMAND_UPDATE_MILLIS 25
+#define COMMAND_UPDATE_MILLIS 15
 
 const float kp = 1;
 
@@ -118,6 +119,14 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
   // float velocityChangeAmount = 0.25*2;
   // float rampUpTime = 50 / 2;
   float velocity = p_initialVelocity;
+
+  if(p_desiredVelocity > MAX_MOTOR_SPEED) {
+    p_desiredVelocity = MAX_MOTOR_SPEED;
+  }
+
+  if(p_desiredVelocity < -MAX_MOTOR_SPEED) {
+    p_desiredVelocity = -MAX_MOTOR_SPEED;
+  }
 
   // high performance 
   float velocityChangeAmount = VELOCITY_CHANGE_AMOUNT;
@@ -222,12 +231,27 @@ attitude getAttitudeError(attitude pos, attitude dest) {
   return error;
 }
 
-attitude normaliseToMaxspeed(attitude error) {
-  error.m_yaw = linMap(error.m_yaw, -180, 180, -MAX_MOTOR_SPEED, MAX_MOTOR_SPEED);
-  error.m_pitch = linMap(error.m_pitch, -180, 180, -MAX_MOTOR_SPEED, MAX_MOTOR_SPEED);
-  error.m_roll = linMap(error.m_roll, -180, 180, -MAX_MOTOR_SPEED, MAX_MOTOR_SPEED);
+// degrees per 1000 ticks (like degree per second)
+attitude getAngularVelocity(attitude curr, attitude prev, TickType_t &lastMeasurement) {
+  attitude velocity;
 
-  return error;
+  double ticks = (xTaskGetTickCount() - lastMeasurement);
+
+  velocity.m_pitch = (curr.m_pitch - prev.m_pitch) / ticks;
+  velocity.m_roll = (curr.m_roll - prev.m_roll) / ticks;
+  velocity.m_yaw = (curr.m_yaw - prev.m_yaw) / ticks;
+
+  lastMeasurement = xTaskGetTickCount();
+
+  return velocity;
+}
+
+attitude normaliseToValue(attitude attitude, float from, float to) {
+  attitude.m_yaw = linMap(attitude.m_yaw, -from, from, -to, to);
+  attitude.m_pitch = linMap(attitude.m_pitch, -from, from, -to, to);
+  attitude.m_roll = linMap(attitude.m_roll, -from, from, -to, to);
+
+  return attitude;
 }
 
 attitude getI(attitude errors[MAX_PREV_ERRORS]) {
@@ -247,6 +271,10 @@ attitude getI(attitude errors[MAX_PREV_ERRORS]) {
 }
 
 void taskPid(void *pvParameters) {
+  // sleep for 20 s so the sensor value can settle
+  vTaskDelay(pdMS_TO_TICKS(20000));
+  const float marginalSatelliteError = 0;
+
   initMotors();
 
   float maxVelocity = MAX_MOTOR_SPEED;
@@ -262,16 +290,24 @@ void taskPid(void *pvParameters) {
 	int prevPosIdx = 0;
 	int writePosIdx = 0;
 
-  attitude prevAttErrors[MAX_PREV_ERRORS];
-  attitude prevAttitude;
   attitude currentAttitude;
   attitude desiredAttitude;
+  attitude prevAttitude;
+
   attitude attitudeError;
+  attitude prevAttErrors[MAX_PREV_ERRORS];
+
+  attitude currentSatelliteVelocity;
+  attitude desiredSatelliteVelocity;
+
+  attitude motorP;
+  attitude satelliteVelocityError;
 
   command.resetValues();
   bool always_true = true;
 
   TickType_t prevCommandTime = xTaskGetTickCount();
+  TickType_t prevMeasurementTime = xTaskGetTickCount();
   
   while (1) {
     g_motorYaw.loopFOC();
@@ -304,31 +340,29 @@ void taskPid(void *pvParameters) {
         prevAttitude = currentAttitude;
         currentAttitude = g_satAttitude;
         attitudeError = getAttitudeError(currentAttitude, desiredAttitude);
+
+        currentSatelliteVelocity = getAngularVelocity(currentAttitude, prevAttitude, prevMeasurementTime);
         xSemaphoreGive(g_imuMutex);
       }
 
+      satelliteVelocityError = 
       // ///////////////////////////////////// PID command:
-      attitude proportional = normaliseToMaxspeed(attitudeError);
-      attitude derivative = getAttitudeError(currentAttitude, prevAttitude);
-      attitude integrative = normaliseToMaxspeed(getI(prevAttErrors));
-      
-      desiredMotorVelocity.m_yaw = kp *  proportional.m_yaw + 
-        kd * derivative.m_yaw + 
-        ki * integrative.m_yaw;
+      // if at 90 deg from desired spot, sat velocity should be 3
+      desiredSatelliteVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
+    }
 
-      // Serial.print("p: ");
-      // Serial.println(proportional.m_yaw * kp);
-      // Serial.print(", d: ");
-      // Serial.print(kd * derivative.m_yaw);
-      // Serial.print(", i: ");
-      // Serial.println(integrative.m_yaw * ki);
+    satelliteVelocityError.m_yaw = currentSatelliteVelocity.m_yaw - desiredSatelliteVelocity.m_yaw;
+    motorP = normaliseToValue(satelliteVelocityError, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED);
 
-      // Serial.print("desired velocity: ");
-      // Serial.print(desiredMotorVelocity.m_yaw);
-      // Serial.print(", p: ");
-      // Serial.print(proportional.m_yaw);
-      // Serial.print(", actual velocity: ");
-      // Serial.println(currentMotorVelocity.m_yaw);
+    // change motor velocity to reach desired satellite velocity, if reached just hold it
+    if(currentSatelliteVelocity.m_yaw + marginalSatelliteError < desiredSatelliteVelocity.m_yaw) {
+      desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + abs(motorP.m_yaw);
+    } 
+    else if(currentSatelliteVelocity.m_yaw - marginalSatelliteError > desiredSatelliteVelocity.m_yaw) {
+      desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw - abs(motorP.m_yaw);
+    } 
+    else {
+      desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw;
     }
 
     currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, desiredMotorVelocity.m_yaw, maneouverTime, g_motorYaw);
