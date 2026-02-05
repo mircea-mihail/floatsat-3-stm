@@ -345,7 +345,6 @@ void taskPid(void *pvParameters) {
         xSemaphoreGive(g_imuMutex);
       }
 
-      satelliteVelocityError = 
       // ///////////////////////////////////// PID command:
       // if at 90 deg from desired spot, sat velocity should be 3
       desiredSatelliteVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
