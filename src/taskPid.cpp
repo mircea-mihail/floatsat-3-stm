@@ -360,6 +360,9 @@ void taskPid(void *pvParameters) {
     else if(currentSatelliteVelocity.m_yaw > desiredSatelliteVelocity.m_yaw) {
       desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw - abs(motorP.m_yaw);
     } 
+    // change the above to 
+    // desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
+    
 
     currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, desiredMotorVelocity.m_yaw, maneouverTime, g_motorYaw);
 
