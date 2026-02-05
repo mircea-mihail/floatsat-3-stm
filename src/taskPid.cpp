@@ -355,15 +355,12 @@ void taskPid(void *pvParameters) {
     motorP = normaliseToValue(satelliteVelocityError, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED);
 
     // change motor velocity to reach desired satellite velocity, if reached just hold it
-    if(currentSatelliteVelocity.m_yaw + marginalSatelliteError < desiredSatelliteVelocity.m_yaw) {
+    if(currentSatelliteVelocity.m_yaw < desiredSatelliteVelocity.m_yaw) {
       desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + abs(motorP.m_yaw);
     } 
-    else if(currentSatelliteVelocity.m_yaw - marginalSatelliteError > desiredSatelliteVelocity.m_yaw) {
+    else if(currentSatelliteVelocity.m_yaw > desiredSatelliteVelocity.m_yaw) {
       desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw - abs(motorP.m_yaw);
     } 
-    else {
-      desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw;
-    }
 
     currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, desiredMotorVelocity.m_yaw, maneouverTime, g_motorYaw);
 
