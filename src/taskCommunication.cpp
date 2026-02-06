@@ -13,6 +13,9 @@ void taskCommunication(void *pvParameters)
   String message = "";
   pidCommand command;
 
+  pidCommand espTxCommand;
+  TickType_t prevTime = 0;
+
   Serial.print("Ready to receive commands");
   // "abc_90.0_80.0_21.0-" "state_0.0_0.0_0.0-" --type of message 
   while (1) {
@@ -44,13 +47,13 @@ void taskCommunication(void *pvParameters)
         command.m_value3 = atof(message.c_str());
         message = "";
         count = 0;
-        Serial.print(command.m_name);
-        Serial.print(" ");
-        Serial.print(command.m_value1);
-        Serial.print(" ");
-        Serial.print(command.m_value2);
-        Serial.print(" ");
-        Serial.println(command.m_value3);
+        // Serial.print(command.m_name);
+        // Serial.print(" ");
+        // Serial.print(command.m_value1);
+        // Serial.print(" ");
+        // Serial.print(command.m_value2);
+        // Serial.print(" ");
+        // Serial.println(command.m_value3);
 
         if (xSemaphoreTake(g_pidMutex, portMAX_DELAY)) {
           g_pidCommand = command;
@@ -59,6 +62,38 @@ void taskCommunication(void *pvParameters)
         command.resetValues();
       }
     }
+
+    // Serial.println("Sending...");
+    TickType_t startTime1 = xTaskGetTickCount();
+
+    if ((startTime1 - prevTime) >= pdMS_TO_TICKS(200))
+    {
+      prevTime = startTime1;
+
+      if (xSemaphoreTake(g_imuMutex, portMAX_DELAY)) // may need to edit blocktime
+      {
+        espTxCommand.m_value1 = g_satAttitude.m_yaw;
+        espTxCommand.m_value2 = g_satAttitude.m_pitch;
+        espTxCommand.m_value3 = g_satAttitude.m_roll;
+
+        xSemaphoreGive(g_imuMutex);
+      }
+      Serial2.print("imu_");
+      Serial2.print(espTxCommand.m_value1, 3);
+      Serial2.print("_");
+      Serial2.print(espTxCommand.m_value2, 3);
+      Serial2.print("_");
+      Serial2.print(espTxCommand.m_value3, 3);
+      Serial2.print("~");
+
+      // Serial2.write((uint8_t *)&espTxCommand.m_value1, sizeof(espTxCommand.m_value1)); try this--> no need Serial.print() is fine.
+      // Serial2.write((uint8_t *)&espTxCommand.m_value2, sizeof(espTxCommand.m_value2));
+      // Serial2.write((uint8_t *)&espTxCommand.m_value3, sizeof(espTxCommand.m_value3));
+
+      // vTaskDelay(pdMS_TO_TICKS(10));
+      // Serial2.write("t");
+    }
+
     taskYIELD();
   }
 }
