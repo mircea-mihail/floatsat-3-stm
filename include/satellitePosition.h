@@ -21,7 +21,46 @@ struct attitude{
     float m_yaw = 0;
     float m_pitch = 0;
     float m_roll = 0;
+
+    attitude& operator+=(const attitude& other)
+    {
+        m_yaw   += other.m_yaw;
+        m_pitch += other.m_pitch;
+        m_roll  += other.m_roll;
+        return *this;
+    }
+
+    attitude operator+(const attitude& other) const
+    {
+        attitude result = *this;
+        result += other;
+        return result;
+    }
+
+    attitude& operator-=(const attitude& other)
+    {
+        m_yaw   -= other.m_yaw;
+        m_pitch -= other.m_pitch;
+        m_roll  -= other.m_roll;
+        return *this;
+    }
+
+    attitude operator-(const attitude& other) const
+    {
+        attitude result = *this;
+        result -= other;
+        return result;
+    }
 };
+
+inline attitude operator*(int scalar, const attitude& a)
+{
+    return attitude{
+        scalar * a.m_yaw,
+        scalar * a.m_pitch,
+        scalar * a.m_roll
+    };
+}
 
 // mutex to protect imu readings
 extern xSemaphoreHandle g_imuMutex;
