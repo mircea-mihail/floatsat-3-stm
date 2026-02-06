@@ -35,9 +35,8 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 #define COMMAND_UPDATE_MILLIS 15
 
 const float kp = 1;
-
-const float ki = 0;
-const float kd = 10;
+const float ki = 1;
+const float kd = 1;
 
 // const float ki = 1/2.5;
 // const float kd = 2;
@@ -232,16 +231,12 @@ attitude getAttitudeError(attitude pos, attitude dest) {
 }
 
 // degrees per 1000 ticks (like degree per second)
-attitude getAngularVelocity(attitude curr, attitude prev, TickType_t &lastMeasurement) {
+attitude getAngularVelocity(attitude curr, attitude prev, double &ticks) {
   attitude velocity;
-
-  double ticks = (xTaskGetTickCount() - lastMeasurement);
 
   velocity.m_pitch = (curr.m_pitch - prev.m_pitch) / ticks;
   velocity.m_roll = (curr.m_roll - prev.m_roll) / ticks;
   velocity.m_yaw = (curr.m_yaw - prev.m_yaw) / ticks;
-
-  lastMeasurement = xTaskGetTickCount();
 
   return velocity;
 }
@@ -287,16 +282,16 @@ void taskPid(void *pvParameters) {
   attitude currentMotorVelocity;
   attitude desiredMotorVelocity;
 
-	int prevPosIdx = 0;
-	int writePosIdx = 0;
-
   attitude currentAttitude;
   attitude desiredAttitude;
   attitude prevAttitude;
 
+	int prevPosIdx = 0;
+	int writePosIdx = 0;
   attitude attitudeError;
   attitude prevAttErrors[MAX_PREV_ERRORS];
 
+  attitude prevSatelliteVelocity;
   attitude currentSatelliteVelocity;
   attitude desiredSatelliteVelocity;
 
@@ -333,63 +328,65 @@ void taskPid(void *pvParameters) {
       // get Current position
       // todo change from 0 to a fraction of the motor changing
       if (xSemaphoreTake(g_imuMutex, 0)){
+        prevAttitude = currentAttitude;
+        currentAttitude = g_satAttitude;
+        xSemaphoreGive(g_imuMutex);
+
+        double ticks = (xTaskGetTickCount() - prevMeasurementTime);
+        
         prevPosIdx = writePosIdx;
         prevAttErrors[prevPosIdx] = attitudeError;
         writePosIdx = (writePosIdx + 1) % MAX_PREV_ERRORS;
 
-        prevAttitude = currentAttitude;
-        currentAttitude = g_satAttitude;
         attitudeError = getAttitudeError(currentAttitude, desiredAttitude);
+        prevSatelliteVelocity = currentSatelliteVelocity;
+        currentSatelliteVelocity = getAngularVelocity(currentAttitude, prevAttitude, ticks);
 
-        currentSatelliteVelocity = getAngularVelocity(currentAttitude, prevAttitude, prevMeasurementTime);
-        xSemaphoreGive(g_imuMutex);
+        // ///////////////////////////////////// PID command:
+        // only update pid motor values when getting new sensor data
+
+        // if at 90 deg from desired spot, sat velocity should be 3
+        desiredSatelliteVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
+
+        satelliteVelocityError.m_yaw = kp * (currentSatelliteVelocity.m_yaw - desiredSatelliteVelocity.m_yaw) + 
+          // kd * (currentSatelliteVelocity.m_yaw - prevSatelliteVelocity.m_yaw) +
+          kd * 0 + 
+          ki * 0;
+        motorP = normaliseToValue(satelliteVelocityError, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED);
+
+        // change motor velocity to reach desired satellite velocity, if reached just hold it
+        desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
+
+        prevMeasurementTime = xTaskGetTickCount();
       }
-
-      // ///////////////////////////////////// PID command:
-      // if at 90 deg from desired spot, sat velocity should be 3
-      desiredSatelliteVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
     }
 
-    satelliteVelocityError.m_yaw = currentSatelliteVelocity.m_yaw - desiredSatelliteVelocity.m_yaw;
-    motorP = normaliseToValue(satelliteVelocityError, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED);
-
-    // change motor velocity to reach desired satellite velocity, if reached just hold it
-    if(currentSatelliteVelocity.m_yaw < desiredSatelliteVelocity.m_yaw) {
-      desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + abs(motorP.m_yaw);
-    } 
-    else if(currentSatelliteVelocity.m_yaw > desiredSatelliteVelocity.m_yaw) {
-      desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw - abs(motorP.m_yaw);
-    } 
-    // change the above to 
-    // desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
-    
-
+    // ramp motor up consistently
     currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, desiredMotorVelocity.m_yaw, maneouverTime, g_motorYaw);
 
-    // ///////////////////////////////////// test motors:  
-    // if(currentMotorVelocity.m_yaw >= maxVelocity - VELOCITY_CHANGE_AMOUNT * 2) {
-    //   reachSpeed = minVelocity;
-    // }
-    // if(currentMotorVelocity.m_yaw <= minVelocity + VELOCITY_CHANGE_AMOUNT * 2){
-    //   reachSpeed = maxVelocity;
-    // }
-
-    // currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, reachSpeed, maneouverTime, g_motorYaw);
-    // currentMotorVelocity.m_pitch = rampMotorUp(currentMotorVelocity.m_pitch, reachSpeed, maneouverTime, g_motorPitch);
-    // currentMotorVelocity.m_roll = rampMotorUp(currentMotorVelocity.m_roll, reachSpeed, maneouverTime, g_motorRoll);
-
-    // Serial.print("current motor speed: ");
-    // Serial.println(currentMotorVelocity.m_yaw);
- 
-    // ///////////////////////////////////// command
-    // Serial.print("command");
-    // Serial.println(command.m_value1);
-    // currentPosition.m_x = rampMotorUp(currentPosition.m_x, command.m_value1, maneouverTime, g_motorYaw);
-    // Serial.print("current motor speed: ");
-    // Serial.println(currentPosition.m_x);
-
-
     taskYIELD();
- }
+  }
 } 
 // 117 deg per second for input 1
+
+// ///////////////////////////////////// test motors:  
+// if(currentMotorVelocity.m_yaw >= maxVelocity - VELOCITY_CHANGE_AMOUNT * 2) {
+//   reachSpeed = minVelocity;
+// }
+// if(currentMotorVelocity.m_yaw <= minVelocity + VELOCITY_CHANGE_AMOUNT * 2){
+//   reachSpeed = maxVelocity;
+// }
+
+// currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, reachSpeed, maneouverTime, g_motorYaw);
+// currentMotorVelocity.m_pitch = rampMotorUp(currentMotorVelocity.m_pitch, reachSpeed, maneouverTime, g_motorPitch);
+// currentMotorVelocity.m_roll = rampMotorUp(currentMotorVelocity.m_roll, reachSpeed, maneouverTime, g_motorRoll);
+
+// Serial.print("current motor speed: ");
+// Serial.println(currentMotorVelocity.m_yaw);
+
+// ///////////////////////////////////// command
+// Serial.print("command");
+// Serial.println(command.m_value1);
+// currentPosition.m_x = rampMotorUp(currentPosition.m_x, command.m_value1, maneouverTime, g_motorYaw);
+// Serial.print("current motor speed: ");
+// Serial.println(currentPosition.m_x);

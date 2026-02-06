@@ -1,0 +1,19 @@
+	current model:
+make a PID controller to spin the motors in relation to the current position. If you are at 180 degrees, spin the motor at speed 30, at 0 degrees don't spin the motor
+PID --controls--> motor --controls--> position 
+
+	working model (hopefully):
+make a PID controller to spin the motor in order to reach a desired angular velocity
+make a P controller to reach a certain angular velocity depending on where you are (angular velocity of 3 when at 180 and of 0 when at 0 for example) 
+PID --controls--> motor --reaches--> angular velocity of satellite --controls--> position
+
+	implementation considerations:
+test first the inner control loop so that the motors can reliably control the angular velocity of the satellite
+
+have 3 actions for the motors: ramp_up(max_velocity), ramp_up(min_velocity), ramp_up(current_velocity)
+this way until you reach the wanted angular velocity for the satellite you go up/down full speed
+after this you just need a P controller for the desired velocity and you're done
+
+at the end try add a leaky integrator as a integrator instead of the rolling average:
+sum = sum + error
+
