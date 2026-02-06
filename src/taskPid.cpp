@@ -34,9 +34,9 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 
 #define COMMAND_UPDATE_MILLIS 15
 
-const float kp = 1;
-const float ki = 1;
-const float kd = 1;
+const float kp = 1.0;
+const float ki = 1.0;
+const float kd = 0.5;
 
 // const float ki = 1/2.5;
 // const float kd = 2;
@@ -75,6 +75,7 @@ void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
   // const float exponent = 4.5;
   const float smallestVolts = 6;
   // todo change
+  // const float largestVolts = 12;
   const float largestVolts = 20;
 
   float volts = linMap(abs(v), MIN_MOTOR_SPEED, MAX_MOTOR_SPEED, smallestVolts, largestVolts);
@@ -231,7 +232,7 @@ attitude getAttitudeError(attitude pos, attitude dest) {
 }
 
 // degrees per 1000 ticks (like degree per second)
-attitude getAngularVelocity(attitude curr, attitude prev, double &ticks) {
+attitude getAngularDerivative(attitude curr, attitude prev, double &ticks) {
   attitude velocity;
 
   velocity.m_pitch = (curr.m_pitch - prev.m_pitch) / ticks;
@@ -249,7 +250,7 @@ attitude normaliseToValue(attitude attitude, float from, float to) {
   return attitude;
 }
 
-attitude getI(attitude errors[MAX_PREV_ERRORS]) {
+attitude getIntegrative(attitude errors[MAX_PREV_ERRORS]) {
   attitude error_avg;
 
   for( int i = 0; i < MAX_PREV_ERRORS; i++) {
@@ -258,16 +259,12 @@ attitude getI(attitude errors[MAX_PREV_ERRORS]) {
     error_avg.m_roll += errors[i].m_roll;
   }
 
-  error_avg.m_yaw /= MAX_PREV_ERRORS;
-  error_avg.m_pitch /= MAX_PREV_ERRORS; 
-  error_avg.m_roll /= MAX_PREV_ERRORS;
-
   return error_avg;
 }
 
 void taskPid(void *pvParameters) {
   // sleep for 20 s so the sensor value can settle
-  vTaskDelay(pdMS_TO_TICKS(20000));
+  // vTaskDelay(pdMS_TO_TICKS(20000));
   const float marginalSatelliteError = 0;
 
   initMotors();
@@ -289,13 +286,15 @@ void taskPid(void *pvParameters) {
 	int prevPosIdx = 0;
 	int writePosIdx = 0;
   attitude attitudeError;
-  attitude prevAttErrors[MAX_PREV_ERRORS];
+  attitude prevVelocityErrors[MAX_PREV_ERRORS];
 
   attitude prevSatelliteVelocity;
   attitude currentSatelliteVelocity;
   attitude desiredSatelliteVelocity;
+  attitude currentSatelliteAcceleration;
 
   attitude motorP;
+  attitude satelliteP;
   attitude satelliteVelocityError;
 
   command.resetValues();
@@ -320,6 +319,14 @@ void taskPid(void *pvParameters) {
           desiredAttitude.m_pitch = command.m_value1;
           desiredAttitude.m_roll = command.m_value2;
           desiredAttitude.m_yaw = command.m_value3;
+
+          // Serial.print(command.m_name);
+          // Serial.print(": ");
+          // Serial.print(command.m_value1);
+          // Serial.print(", ");
+          // Serial.print(command.m_value2);
+          // Serial.print(", ");
+          // Serial.print(command.m_value3);
         }
         xSemaphoreGive(g_pidMutex);
       }
@@ -334,13 +341,9 @@ void taskPid(void *pvParameters) {
 
         double ticks = (xTaskGetTickCount() - prevMeasurementTime);
         
-        prevPosIdx = writePosIdx;
-        prevAttErrors[prevPosIdx] = attitudeError;
-        writePosIdx = (writePosIdx + 1) % MAX_PREV_ERRORS;
-
         attitudeError = getAttitudeError(currentAttitude, desiredAttitude);
         prevSatelliteVelocity = currentSatelliteVelocity;
-        currentSatelliteVelocity = getAngularVelocity(currentAttitude, prevAttitude, ticks);
+        currentSatelliteVelocity = getAngularDerivative(currentAttitude, prevAttitude, ticks);
 
         // ///////////////////////////////////// PID command:
         // only update pid motor values when getting new sensor data
@@ -348,11 +351,17 @@ void taskPid(void *pvParameters) {
         // if at 90 deg from desired spot, sat velocity should be 3
         desiredSatelliteVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
 
-        satelliteVelocityError.m_yaw = kp * (currentSatelliteVelocity.m_yaw - desiredSatelliteVelocity.m_yaw) + 
-          // kd * (currentSatelliteVelocity.m_yaw - prevSatelliteVelocity.m_yaw) +
-          kd * 0 + 
+        prevPosIdx = writePosIdx;
+        prevVelocityErrors[prevPosIdx] = satelliteVelocityError;
+        writePosIdx = (writePosIdx + 1) % MAX_PREV_ERRORS;
+        satelliteVelocityError = currentSatelliteVelocity - desiredSatelliteVelocity;
+
+        currentSatelliteAcceleration = getAngularDerivative(currentSatelliteVelocity, prevSatelliteVelocity, ticks);
+
+        satelliteP.m_yaw = kp * satelliteVelocityError.m_yaw + 
+          kd * currentSatelliteAcceleration.m_yaw + 
           ki * 0;
-        motorP = normaliseToValue(satelliteVelocityError, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED);
+        motorP = normaliseToValue(satelliteP, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED);
 
         // change motor velocity to reach desired satellite velocity, if reached just hold it
         desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
