@@ -34,7 +34,7 @@ void setup() {
   g_pidMutex = xSemaphoreCreateMutex();
 
   xTaskCreate(taskPid, "pid", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskPid);
-  // xTaskCreate(taskCommunication, "communication", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskCommunication);
+  xTaskCreate(taskCommunication, "communication", DEFAULT_STACK_DEPTH, NULL, DEFAULT_TASK_PRIORITY, &handleTaskCommunication);
   xTaskCreate(taskImu, "imu", 8192, NULL, DEFAULT_TASK_PRIORITY, &handleTaskImu);
 
   vTaskStartScheduler();
