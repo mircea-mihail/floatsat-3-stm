@@ -33,9 +33,10 @@ void satellitePosition::updateState() {
 
         if (g_imuMutex != NULL) {
             if (xSemaphoreTake(g_imuMutex, 0)){
-                g_satAttitude.m_yaw = CONVERT_DEGREES(sensorFusion.getYaw());
-                g_satAttitude.m_pitch = CONVERT_DEGREES(sensorFusion.getPitch());
-                g_satAttitude.m_roll = CONVERT_DEGREES(sensorFusion.getRoll());
+                g_satAttitudeState.a.m_yaw = CONVERT_DEGREES(sensorFusion.getYaw());
+                g_satAttitudeState.a.m_pitch = CONVERT_DEGREES(sensorFusion.getPitch());
+                g_satAttitudeState.a.m_roll = CONVERT_DEGREES(sensorFusion.getRoll());
+                g_satAttitudeState.ticks = xTaskGetTickCount();
 
                 // g_satAttitude.m_yaw = sensorFusion.getYaw();
                 // g_satAttitude.m_pitch = sensorFusion.getPitch();

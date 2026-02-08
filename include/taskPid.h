@@ -31,7 +31,7 @@ extern BLDCDriver3PWM driver;
 extern LowsideCurrentSense currentSense;
 
 extern xSemaphoreHandle g_imuMutex;
-extern attitude g_satAttitude;
+extern attitudeState g_satAttitudeState;
 
 void taskPid(void *pvParameters);
 // void taskCalc();

@@ -32,11 +32,9 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 
 #define MAX_PREV_ERRORS 10
 
-#define COMMAND_UPDATE_MILLIS 15
-
 const float kp = 1.0;
 const float ki = 1.0;
-const float kd = 0.5;
+const float kd = 1.0;
 
 // const float ki = 1/2.5;
 // const float kd = 2;
@@ -232,12 +230,12 @@ attitude getAttitudeError(attitude pos, attitude dest) {
 }
 
 // degrees per 1000 ticks (like degree per second)
-attitude getAngularDerivative(attitude curr, attitude prev, double &ticks) {
+attitude getAngularDerivative(attitude curr, attitude prev, TickType_t &ticks) {
   attitude velocity;
 
-  velocity.m_pitch = (curr.m_pitch - prev.m_pitch) / ticks;
-  velocity.m_roll = (curr.m_roll - prev.m_roll) / ticks;
-  velocity.m_yaw = (curr.m_yaw - prev.m_yaw) / ticks;
+  velocity.m_pitch = (curr.m_pitch - prev.m_pitch) * 1000.0 / ticks;
+  velocity.m_roll = (curr.m_roll - prev.m_roll) * 1000 / ticks;
+  velocity.m_yaw = (curr.m_yaw - prev.m_yaw) * 1000 / ticks;
 
   return velocity;
 }
@@ -264,7 +262,7 @@ attitude getIntegrative(attitude errors[MAX_PREV_ERRORS]) {
 
 void taskPid(void *pvParameters) {
   // sleep for 20 s so the sensor value can settle
-  // vTaskDelay(pdMS_TO_TICKS(20000));
+  vTaskDelay(pdMS_TO_TICKS(20000));
   const float marginalSatelliteError = 0;
 
   initMotors();
@@ -296,20 +294,23 @@ void taskPid(void *pvParameters) {
   attitude motorP;
   attitude satelliteP;
   attitude satelliteVelocityError;
+  attitude prevSatelliteVelocityError;
+  attitude errorRateOfChange;
 
   command.resetValues();
   bool always_true = true;
 
-  TickType_t prevCommandTime = xTaskGetTickCount();
-  TickType_t prevMeasurementTime = xTaskGetTickCount();
+  TickType_t measurementTime = 0;
+  TickType_t prevMeasurementTime = 0;
+  TickType_t deltaT = 0;
   
   while (1) {
     g_motorYaw.loopFOC();
     g_motorPitch.loopFOC();
     g_motorRoll.loopFOC();
 
-    // reconfigure control algorithm only every x ms
-    if((xTaskGetTickCount() - prevCommandTime) * portTICK_PERIOD_MS > COMMAND_UPDATE_MILLIS) {
+    // reconfigure control algorithm right after the getting new data
+    if(g_satAttitudeState.ticks != measurementTime) {
       // Get attitude command from task communication 
       if(xSemaphoreTake(g_pidMutex, 0)) {
         if (g_pidCommand.m_name != "") {
@@ -319,31 +320,26 @@ void taskPid(void *pvParameters) {
           desiredAttitude.m_pitch = command.m_value1;
           desiredAttitude.m_roll = command.m_value2;
           desiredAttitude.m_yaw = command.m_value3;
-
-          // Serial.print(command.m_name);
-          // Serial.print(": ");
-          // Serial.print(command.m_value1);
-          // Serial.print(", ");
-          // Serial.print(command.m_value2);
-          // Serial.print(", ");
-          // Serial.print(command.m_value3);
         }
         xSemaphoreGive(g_pidMutex);
       }
 
-      prevCommandTime = xTaskGetTickCount();
       // get Current position
       // todo change from 0 to a fraction of the motor changing
       if (xSemaphoreTake(g_imuMutex, 0)){
         prevAttitude = currentAttitude;
-        currentAttitude = g_satAttitude;
+        currentAttitude = g_satAttitudeState.a;
+
+        prevMeasurementTime = measurementTime;
+        measurementTime = g_satAttitudeState.ticks;
+
         xSemaphoreGive(g_imuMutex);
 
-        double ticks = (xTaskGetTickCount() - prevMeasurementTime);
-        
+        deltaT = measurementTime - prevMeasurementTime;
+
         attitudeError = getAttitudeError(currentAttitude, desiredAttitude);
         prevSatelliteVelocity = currentSatelliteVelocity;
-        currentSatelliteVelocity = getAngularDerivative(currentAttitude, prevAttitude, ticks);
+        currentSatelliteVelocity = getAngularDerivative(currentAttitude, prevAttitude, deltaT);
 
         // ///////////////////////////////////// PID command:
         // only update pid motor values when getting new sensor data
@@ -354,19 +350,24 @@ void taskPid(void *pvParameters) {
         prevPosIdx = writePosIdx;
         prevVelocityErrors[prevPosIdx] = satelliteVelocityError;
         writePosIdx = (writePosIdx + 1) % MAX_PREV_ERRORS;
+        prevSatelliteVelocityError = satelliteVelocityError;
         satelliteVelocityError = currentSatelliteVelocity - desiredSatelliteVelocity;
 
-        currentSatelliteAcceleration = getAngularDerivative(currentSatelliteVelocity, prevSatelliteVelocity, ticks);
+        errorRateOfChange = getAngularDerivative(satelliteVelocityError, prevSatelliteVelocityError, deltaT);
+
+        // Serial.print("p: ");
+        // Serial.print(kp * satelliteVelocityError.m_yaw);
+        // Serial.print(", i: ");
+        // Serial.println(kd * currentSatelliteAcceleration.m_yaw);
 
         satelliteP.m_yaw = kp * satelliteVelocityError.m_yaw + 
-          kd * currentSatelliteAcceleration.m_yaw + 
+          kd * errorRateOfChange.m_yaw + 
           ki * 0;
         motorP = normaliseToValue(satelliteP, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED);
 
         // change motor velocity to reach desired satellite velocity, if reached just hold it
         desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
 
-        prevMeasurementTime = xTaskGetTickCount();
       }
     }
 

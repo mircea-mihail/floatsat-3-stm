@@ -28,6 +28,11 @@ struct attitude{
     attitude operator-(const attitude& other) const;
 };
 
+struct attitudeState {
+    attitude a;
+    TickType_t ticks;
+};
+
 inline attitude operator*(int scalar, const attitude& a)
 {
     return attitude{
@@ -39,7 +44,7 @@ inline attitude operator*(int scalar, const attitude& a)
 
 // mutex to protect imu readings
 extern xSemaphoreHandle g_imuMutex;
-extern attitude g_satAttitude;
+extern attitudeState g_satAttitudeState;
 
 class satellitePosition {
     // Mahony mahonyFilter;
@@ -75,7 +80,7 @@ public:
     // This function is to compute the time needed for 10 measurments and how it varies over time to choose the best frequency which is 200Hz
     // called getMeasurement time for acc, gyro and mag -> got ready every 51, chose 55 ms
     // called getMeasurement time for acc, gyro and mag -> got ready every 8-9 ms, chose 10ms
-    void satellitePosition::getMeasurementTime();
+    void getMeasurementTime();
 };
 
 #endif

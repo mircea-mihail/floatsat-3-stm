@@ -13,7 +13,7 @@ void taskCommunication(void *pvParameters)
   String message = "";
   pidCommand command;
 
-  pidCommand espTxCommand;
+  attitudeState espTxCommand;
   TickType_t prevTime = 0;
 
   Serial.print("Ready to receive commands");
@@ -72,18 +72,18 @@ void taskCommunication(void *pvParameters)
 
       if (xSemaphoreTake(g_imuMutex, portMAX_DELAY)) // may need to edit blocktime
       {
-        espTxCommand.m_value1 = g_satAttitude.m_yaw;
-        espTxCommand.m_value2 = g_satAttitude.m_pitch;
-        espTxCommand.m_value3 = g_satAttitude.m_roll;
+        espTxCommand = g_satAttitudeState;
 
         xSemaphoreGive(g_imuMutex);
       }
       Serial2.print("imu_");
-      Serial2.print(espTxCommand.m_value1, 3);
+      Serial2.print(espTxCommand.a.m_pitch, 3);
       Serial2.print("_");
-      Serial2.print(espTxCommand.m_value2, 3);
+      Serial2.print(espTxCommand.a.m_roll, 3);
       Serial2.print("_");
-      Serial2.print(espTxCommand.m_value3, 3);
+      Serial2.print(espTxCommand.a.m_yaw, 3);
+      Serial2.print("_");
+      Serial2.print(espTxCommand.ticks);
       Serial2.print("~");
 
       // Serial2.write((uint8_t *)&espTxCommand.m_value1, sizeof(espTxCommand.m_value1)); try this--> no need Serial.print() is fine.

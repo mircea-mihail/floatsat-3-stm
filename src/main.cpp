@@ -10,7 +10,7 @@
 
 // mutex for imu 
 xSemaphoreHandle g_imuMutex;
-attitude g_satAttitude;
+attitudeState g_satAttitudeState;
 
 xSemaphoreHandle g_pidMutex;
 pidCommand g_pidCommand;

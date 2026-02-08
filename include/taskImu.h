@@ -14,7 +14,7 @@
 #define LSM9DS1_M   0x1E // Would be 0x1C if SDO_M is LOW
 #define LSM9DS1_AG  0x6B // Would be 0x6A if SDO_AG is LOW
 
-extern attitude g_satAttitude;
+extern attitudeState g_satAttitudeState;
 
 // takes 20 s to get stable values
 void taskImu(void *pvParameters);
