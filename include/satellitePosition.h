@@ -22,35 +22,10 @@ struct attitude{
     float m_pitch = 0;
     float m_roll = 0;
 
-    attitude& operator+=(const attitude& other)
-    {
-        m_yaw   += other.m_yaw;
-        m_pitch += other.m_pitch;
-        m_roll  += other.m_roll;
-        return *this;
-    }
-
-    attitude operator+(const attitude& other) const
-    {
-        attitude result = *this;
-        result += other;
-        return result;
-    }
-
-    attitude& operator-=(const attitude& other)
-    {
-        m_yaw   -= other.m_yaw;
-        m_pitch -= other.m_pitch;
-        m_roll  -= other.m_roll;
-        return *this;
-    }
-
-    attitude operator-(const attitude& other) const
-    {
-        attitude result = *this;
-        result -= other;
-        return result;
-    }
+    attitude& operator+=(const attitude& other);
+    attitude operator+(const attitude& other) const;
+    attitude& operator-=(const attitude& other);
+    attitude operator-(const attitude& other) const;
 };
 
 inline attitude operator*(int scalar, const attitude& a)
@@ -100,43 +75,7 @@ public:
     // This function is to compute the time needed for 10 measurments and how it varies over time to choose the best frequency which is 200Hz
     // called getMeasurement time for acc, gyro and mag -> got ready every 51, chose 55 ms
     // called getMeasurement time for acc, gyro and mag -> got ready every 8-9 ms, chose 10ms
-    void getMeasurementTime() {
-        if(m_imu->accelerationAvailable() && m_imu->gyroscopeAvailable()) {
-            float ax, ay, az;
-            m_imu->readAcceleration(ax, ay, az);
-            float gx, gy, gz;
-            m_imu->readGyroscope(gx, gy, gz);
-            // float mx, my, mz;
-            // m_imu->readMagneticField(mx, my, mz);
-
-            m_testMeasurementCount++;
-
-            TickType_t currTime = xTaskGetTickCount();
-            uint64_t deltaT = (currTime - m_testPrevMeasurementTime) * portTICK_PERIOD_MS;
-
-            m_testMeasurementSumTime += deltaT;
-            // after each 10 measurements print avg measurement time to check if frequency is varying
-
-            m_testPrevMeasurementTime = currTime;
-
-            if (m_testMeasurementCount % 10 == 0) {
-                double avgMeasurementTime = m_testMeasurementSumTime / 10.0; // Adjusted to calculate average over 10 measurements
-                Serial.print("The current Tick Count is: ");
-                Serial.println(currTime);
-                
-                Serial.print("Avg Measurement Time for ");
-                Serial.println(avgMeasurementTime,6);
-                Serial.print("Previous Measurement Time: ");
-                Serial.println(m_testPrevMeasurementTime);
-
-                m_testMeasurementSumTime = 0; 
-
-                if (m_testMeasurementCount == 100) {
-                    m_testMeasurementCount = 0;
-                }
-            }
-        }
-    }
+    void satellitePosition::getMeasurementTime();
 };
 
 #endif

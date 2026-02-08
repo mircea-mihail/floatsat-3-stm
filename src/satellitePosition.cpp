@@ -47,6 +47,47 @@ void satellitePosition::updateState() {
     }
 }
 
+/////////////////////////// test sensor
+
+void satellitePosition::getMeasurementTime() {
+    if(m_imu->accelerationAvailable() && m_imu->gyroscopeAvailable()) {
+        float ax, ay, az;
+        m_imu->readAcceleration(ax, ay, az);
+        float gx, gy, gz;
+        m_imu->readGyroscope(gx, gy, gz);
+        // float mx, my, mz;
+        // m_imu->readMagneticField(mx, my, mz);
+
+        m_testMeasurementCount++;
+
+        TickType_t currTime = xTaskGetTickCount();
+        uint64_t deltaT = (currTime - m_testPrevMeasurementTime) * portTICK_PERIOD_MS;
+
+        m_testMeasurementSumTime += deltaT;
+        // after each 10 measurements print avg measurement time to check if frequency is varying
+
+        m_testPrevMeasurementTime = currTime;
+
+        if (m_testMeasurementCount % 10 == 0) {
+            double avgMeasurementTime = m_testMeasurementSumTime / 10.0; // Adjusted to calculate average over 10 measurements
+            Serial.print("The current Tick Count is: ");
+            Serial.println(currTime);
+            
+            Serial.print("Avg Measurement Time for ");
+            Serial.println(avgMeasurementTime,6);
+            Serial.print("Previous Measurement Time: ");
+            Serial.println(m_testPrevMeasurementTime);
+
+            m_testMeasurementSumTime = 0; 
+
+            if (m_testMeasurementCount == 100) {
+                m_testMeasurementCount = 0;
+            }
+        }
+    }
+}
+
+
 /////////////////////////// PRINT METHODS
 
 void satellitePosition::printAccReading() {
@@ -89,4 +130,34 @@ void satellitePosition::printMagneticField() {
         Serial.print("      magZ: ");
         Serial.println(z);
     }
+}
+
+attitude& attitude::operator+=(const attitude& other)
+{
+    m_yaw   += other.m_yaw;
+    m_pitch += other.m_pitch;
+    m_roll  += other.m_roll;
+    return *this;
+}
+
+attitude attitude::operator+(const attitude& other) const
+{
+    attitude result = *this;
+    result += other;
+    return result;
+}
+
+attitude& attitude::operator-=(const attitude& other)
+{
+    m_yaw   -= other.m_yaw;
+    m_pitch -= other.m_pitch;
+    m_roll  -= other.m_roll;
+    return *this;
+}
+
+attitude attitude::operator-(const attitude& other) const
+{
+    attitude result = *this;
+    result -= other;
+    return result;
 }
