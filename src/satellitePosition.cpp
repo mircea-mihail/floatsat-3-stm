@@ -162,3 +162,17 @@ attitude attitude::operator-(const attitude& other) const
     result -= other;
     return result;
 }
+
+attitude& attitude::operator*=(const float& other) {
+    m_yaw   *= other;
+    m_pitch *= other;
+    m_roll  *= other;
+
+    return *this;
+}
+ 
+attitude attitude::operator*(const float& other) const {
+    attitude result = *this;
+    result *= other;
+    return result;
+}
