@@ -26,6 +26,9 @@ struct attitude{
     attitude operator+(const attitude& other) const;
     attitude& operator-=(const attitude& other);
     attitude operator-(const attitude& other) const;
+
+    attitude& operator*=(const float& other);
+    attitude operator*(const float& other) const;
 };
 
 struct attitudeState {
@@ -84,4 +87,3 @@ public:
 };
 
 #endif
-

@@ -369,7 +369,7 @@ void taskPid(void *pvParameters) {
         // Serial.print(", i: ");
         // Serial.println(kd * currentSatelliteAcceleration.m_yaw);
 
-        satelliteP.m_yaw = kp * satelliteVelocityError.m_yaw;
+        satelliteP = satelliteVelocityError * kp;
           // kd * errorRateOfChange.m_yaw + 
           // todo try to not derivate the rate of change and just do -velocity!!
           // - kd * currentSatelliteVelocity.m_yaw + 
@@ -382,7 +382,10 @@ void taskPid(void *pvParameters) {
         // change motor velocity to reach desired satellite velocity, if reached just hold it
 
         // desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
-        desiredMotorVelocity = currentMotorVelocity + motorP;
+        desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
+        desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
+        desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll;
+        // desiredMotorVelocity.m_roll = 0;
 
         // Serial.print("velocity error: ");
         // Serial.print(satelliteVelocityError.m_yaw);
@@ -397,6 +400,8 @@ void taskPid(void *pvParameters) {
 
     // ramp motor up consistently
     currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, desiredMotorVelocity.m_yaw, maneouverTime, g_motorYaw);
+    currentMotorVelocity.m_pitch = rampMotorUp(currentMotorVelocity.m_pitch, desiredMotorVelocity.m_pitch, maneouverTime, g_motorPitch);
+    currentMotorVelocity.m_roll = rampMotorUp(currentMotorVelocity.m_roll, desiredMotorVelocity.m_roll, maneouverTime, g_motorRoll);
 
     taskYIELD();
   }
