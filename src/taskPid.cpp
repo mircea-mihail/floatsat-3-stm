@@ -13,7 +13,7 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 #define MAX_MOTOR_SPEED 30
 #define MIN_MOTOR_SPEED 0.02
 
-#define MAX_SATELLITE_SPEED 6 // degrees per second
+#define MAX_SATELLITE_SPEED 30 // degrees per second
 // #define FAST_RAMP_UP_TIME (50.0f / 2.15f)
 // #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f)
 
@@ -32,9 +32,13 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 
 #define MAX_PREV_ERRORS 10
 
-const float kp = 1.0;
-const float ki = 1.0;
-const float kd = 1.0;
+const float kp = 0.2;
+const float ki = 0.0;
+const float kd = 0.0;
+// const float ki = 1.0;
+// const float kd = 1.0;
+
+const float mkp = 0.09;
 
 // const float ki = 1/2.5;
 // const float kd = 2;
@@ -262,7 +266,9 @@ attitude getIntegrative(attitude errors[MAX_PREV_ERRORS]) {
 
 void taskPid(void *pvParameters) {
   // sleep for 20 s so the sensor value can settle
-  vTaskDelay(pdMS_TO_TICKS(20000));
+  // vTaskDelay(pdMS_TO_TICKS(20000));
+  vTaskDelay(pdMS_TO_TICKS(5000));
+
   const float marginalSatelliteError = 0;
 
   initMotors();
@@ -300,8 +306,8 @@ void taskPid(void *pvParameters) {
   command.resetValues();
   bool always_true = true;
 
-  TickType_t measurementTime = 0;
-  TickType_t prevMeasurementTime = 0;
+  TickType_t measurementTicks = 0;
+  TickType_t prevMeasurementTicks = 0;
   TickType_t deltaT = 0;
   
   while (1) {
@@ -310,7 +316,7 @@ void taskPid(void *pvParameters) {
     g_motorRoll.loopFOC();
 
     // reconfigure control algorithm right after the getting new data
-    if(g_satAttitudeState.ticks != measurementTime) {
+    if(g_satAttitudeState.ticks != measurementTicks) {
       // Get attitude command from task communication 
       if(xSemaphoreTake(g_pidMutex, 0)) {
         if (g_pidCommand.m_name != "") {
@@ -330,13 +336,14 @@ void taskPid(void *pvParameters) {
         prevAttitude = currentAttitude;
         currentAttitude = g_satAttitudeState.a;
 
-        prevMeasurementTime = measurementTime;
-        measurementTime = g_satAttitudeState.ticks;
+        prevMeasurementTicks = measurementTicks;
+        measurementTicks = g_satAttitudeState.ticks;
 
         xSemaphoreGive(g_imuMutex);
 
-        deltaT = measurementTime - prevMeasurementTime;
+        deltaT = measurementTicks - prevMeasurementTicks;
 
+        // result in degrees between -180 and 180
         attitudeError = getAttitudeError(currentAttitude, desiredAttitude);
         prevSatelliteVelocity = currentSatelliteVelocity;
         currentSatelliteVelocity = getAngularDerivative(currentAttitude, prevAttitude, deltaT);
@@ -350,24 +357,41 @@ void taskPid(void *pvParameters) {
         prevPosIdx = writePosIdx;
         prevVelocityErrors[prevPosIdx] = satelliteVelocityError;
         writePosIdx = (writePosIdx + 1) % MAX_PREV_ERRORS;
+
         prevSatelliteVelocityError = satelliteVelocityError;
-        satelliteVelocityError = currentSatelliteVelocity - desiredSatelliteVelocity;
+        satelliteVelocityError = desiredSatelliteVelocity - currentSatelliteVelocity;
 
         errorRateOfChange = getAngularDerivative(satelliteVelocityError, prevSatelliteVelocityError, deltaT);
+        // Serial.println(errorRateOfChange.m_yaw);
 
         // Serial.print("p: ");
         // Serial.print(kp * satelliteVelocityError.m_yaw);
         // Serial.print(", i: ");
         // Serial.println(kd * currentSatelliteAcceleration.m_yaw);
 
-        satelliteP.m_yaw = kp * satelliteVelocityError.m_yaw + 
-          kd * errorRateOfChange.m_yaw + 
-          ki * 0;
-        motorP = normaliseToValue(satelliteP, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED);
+        satelliteP.m_yaw = kp * satelliteVelocityError.m_yaw;
+          // kd * errorRateOfChange.m_yaw + 
+          // todo try to not derivate the rate of change and just do -velocity!!
+          // - kd * currentSatelliteVelocity.m_yaw + 
+          // ki * 0;
+          
+        motorP = normaliseToValue(satelliteP, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED * mkp);
+        // todo implement inner loop derivative
+        // todo implement de-saturation procedure
 
         // change motor velocity to reach desired satellite velocity, if reached just hold it
-        desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
 
+        // desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
+        desiredMotorVelocity = currentMotorVelocity + motorP;
+
+        // Serial.print("velocity error: ");
+        // Serial.print(satelliteVelocityError.m_yaw);
+        // Serial.print(", satellite P: ");
+        // Serial.print(satelliteP.m_yaw);
+        // Serial.print(", motor P: ");
+        // Serial.print(motorP.m_yaw);
+        // Serial.print(", desired motor velocity: ");
+        // Serial.println(desiredMotorVelocity.m_yaw);
       }
     }
 
