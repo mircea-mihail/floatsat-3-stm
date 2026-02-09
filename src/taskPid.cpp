@@ -309,6 +309,8 @@ void taskPid(void *pvParameters) {
   TickType_t measurementTicks = 0;
   TickType_t prevMeasurementTicks = 0;
   TickType_t deltaT = 0;
+
+  float desaturationSign = 0;
   
   while (1) {
     g_motorYaw.loopFOC();
@@ -387,14 +389,28 @@ void taskPid(void *pvParameters) {
         desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll;
         // desiredMotorVelocity.m_roll = 0;
 
-        // Serial.print("velocity error: ");
-        // Serial.print(satelliteVelocityError.m_yaw);
-        // Serial.print(", satellite P: ");
-        // Serial.print(satelliteP.m_yaw);
-        // Serial.print(", motor P: ");
-        // Serial.print(motorP.m_yaw);
-        // Serial.print(", desired motor velocity: ");
-        // Serial.println(desiredMotorVelocity.m_yaw);
+        // Start desaturation
+        if (currentMotorVelocity.m_yaw > 0.9f * MAX_MOTOR_SPEED) {
+          Serial.println("entering desaturation");
+          desaturationSign = -1.0f;   
+        }
+
+        if (currentMotorVelocity.m_yaw < -0.9f * MAX_MOTOR_SPEED) {
+          Serial.println("entering desaturation");
+          desaturationSign = 1.0f;
+        }
+
+        // If desaturating
+        if (desaturationSign != 0.0f) {
+            desiredMotorVelocity.m_yaw = desaturationSign * MAX_MOTOR_SPEED;
+
+            // Stop when motor velocity is close to zero
+            if (fabs(currentMotorVelocity.m_yaw) < 0.1f) {
+                desiredMotorVelocity.m_yaw = 0.0f;
+                desaturationSign = 0.0f;
+                Serial.println("desaturation complete");
+            }
+        }
       }
     }
 
