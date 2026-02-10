@@ -66,6 +66,7 @@ void taskCommunication(void *pvParameters)
     // Serial.println("Sending...");
     TickType_t startTime1 = xTaskGetTickCount();
 
+    // if ((startTime1 - prevTime) >= pdMS_TO_TICKS(125))
     if ((startTime1 - prevTime) >= pdMS_TO_TICKS(200))
     {
       prevTime = startTime1;
@@ -75,17 +76,17 @@ void taskCommunication(void *pvParameters)
         espTxCommand = g_satAttitudeState;
 
         xSemaphoreGive(g_imuMutex);
-      }
-      Serial2.print("imu_");
-      Serial2.print(espTxCommand.a.m_pitch, 3);
-      Serial2.print("_");
-      Serial2.print(espTxCommand.a.m_roll, 3);
-      Serial2.print("_");
-      Serial2.print(espTxCommand.a.m_yaw, 3);
-      Serial2.print("_");
-      Serial2.print(espTxCommand.ticks);
-      Serial2.print("~");
 
+        Serial2.print("imu_");
+        Serial2.print(espTxCommand.a.m_pitch, 3);
+        Serial2.print("_");
+        Serial2.print(espTxCommand.a.m_roll, 3);
+        Serial2.print("_");
+        Serial2.print(espTxCommand.a.m_yaw, 3);
+        Serial2.print("_");
+        Serial2.print(espTxCommand.ticks);
+        Serial2.print("~");
+      }
       // Serial2.write((uint8_t *)&espTxCommand.m_value1, sizeof(espTxCommand.m_value1)); try this--> no need Serial.print() is fine.
       // Serial2.write((uint8_t *)&espTxCommand.m_value2, sizeof(espTxCommand.m_value2));
       // Serial2.write((uint8_t *)&espTxCommand.m_value3, sizeof(espTxCommand.m_value3));
