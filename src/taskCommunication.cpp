@@ -66,8 +66,8 @@ void taskCommunication(void *pvParameters)
     // Serial.println("Sending...");
     TickType_t startTime1 = xTaskGetTickCount();
 
-    // if ((startTime1 - prevTime) >= pdMS_TO_TICKS(125))
-    if ((startTime1 - prevTime) >= pdMS_TO_TICKS(200))
+    if ((startTime1 - prevTime) >= pdMS_TO_TICKS(125))
+    // if ((startTime1 - prevTime) >= pdMS_TO_TICKS(200))
     {
       prevTime = startTime1;
 

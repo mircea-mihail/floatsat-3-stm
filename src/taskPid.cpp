@@ -10,7 +10,7 @@ BLDCDriver3PWM g_driverPitch = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENAB
 BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 // #define MAX_MOTOR_SPEED 90
 // #define MAX_MOTOR_SPEED 30
-#define MAX_MOTOR_SPEED 30
+#define MAX_MOTOR_SPEED 100
 #define MIN_MOTOR_SPEED 0.02
 
 #define MAX_SATELLITE_SPEED 40 // degrees per second
@@ -23,10 +23,10 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 // #define FAST_VELOCITY_CHANGE_AMOUNT (0.5f / MOTOR_SCALE_DOWN_FACTOR)
 
 // ms
-#define RAMP_UP_TIME 0.1
 // rad per sec
 // #define VELOCITY_CHANGE_AMOUNT 0.0005
-#define VELOCITY_CHANGE_AMOUNT 0.0015 * 3
+#define RAMP_UP_TIME 0.1
+#define VELOCITY_CHANGE_AMOUNT 0.05/20
 #define MOTOR_MANUVER_TIME RAMP_UP_TIME 
 #define SLOW_VELOCITY_THRESHOLD 4
 
@@ -79,9 +79,9 @@ void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
   // const float largest_scale = 5.5 * multiple;
   // const float exponent = 3.5;
   // const float exponent = 4.5;
-  const float smallestVolts = 6;
+  const float smallestVolts = 1;
   // todo change
-  const float largestVolts = 12;
+  const float largestVolts = 6;
   // const float largestVolts = 20;
 
   float volts = linMap(fabs(v), MIN_MOTOR_SPEED, MAX_MOTOR_SPEED, smallestVolts, largestVolts);
@@ -90,19 +90,6 @@ void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
 
   p_motor.voltage_limit = volts;
   // p_motor.current_limit = 3.0f * scale;
-}
-
-void holdMotorVelocity(float p_desiredVelocity, uint32_t p_timeMs, BLDCMotor &p_motor) {
-  // TickType_t startTime = xTaskGetTickCount();
-
-  // while((xTaskGetTickCount() - startTime) < pdMS_TO_TICKS(p_timeMs)) {
-  //   setLimitsFromSpeed(p_desiredVelocity, p_motor);
-
-    p_motor.move(p_desiredVelocity);
-
-    // todo play with this to make sure you also keep comms working
-    // vTaskDelay(pdMS_TO_TICKS(1));  
-  // }
 }
 
 // 0.25 * 5.5 unstable
@@ -134,44 +121,25 @@ float rampMotorUp(float p_initialVelocity, float p_desiredVelocity, uint32_t p_t
     p_desiredVelocity = -MAX_MOTOR_SPEED;
   }
 
+  float velocityChangeAmount = linMap(velocity, 0, MAX_MOTOR_SPEED, VELOCITY_CHANGE_AMOUNT, 4*VELOCITY_CHANGE_AMOUNT);
   // high performance 
-  float velocityChangeAmount = VELOCITY_CHANGE_AMOUNT;
-  float rampUpTime = RAMP_UP_TIME;
-
   TickType_t startFunctionMoment = xTaskGetTickCount();
 
   if(velocity >= p_desiredVelocity - velocityChangeAmount && velocity <= p_desiredVelocity + velocityChangeAmount ) {
-      while((xTaskGetTickCount() - startFunctionMoment) <= pdMS_TO_TICKS(p_timeMs)) {
-        // holdMotorVelocity(velocity, rampUpTime, p_motor);
-        p_motor.move(velocity);
-
-      }
+      p_motor.move(velocity);
+      vTaskDelay(pdMS_TO_TICKS(RAMP_UP_TIME));
       return velocity;
   }
 
   if(velocity <= p_desiredVelocity) {
-    while(velocity <= p_desiredVelocity) {
-      // holdMotorVelocity(velocity, rampUpTime, p_motor);
-      p_motor.move(velocity);
-
-      velocity += velocityChangeAmount;
-
-      if((xTaskGetTickCount() - startFunctionMoment) >= pdMS_TO_TICKS(p_timeMs)) {
-        return velocity;
-      }
-    }
+    velocity += velocityChangeAmount;
+    p_motor.move(velocity);
+    vTaskDelay(pdMS_TO_TICKS(RAMP_UP_TIME));
   }
   else {
-    while(velocity >= p_desiredVelocity) {
-      // holdMotorVelocity(velocity, rampUpTime, p_motor);
-      p_motor.move(velocity);
-
-      velocity -= velocityChangeAmount;
-
-      if((xTaskGetTickCount() - startFunctionMoment) >= pdMS_TO_TICKS(p_timeMs)) {
-        return velocity;
-      }
-    }
+    velocity -= velocityChangeAmount;
+    p_motor.move(velocity);
+    vTaskDelay(pdMS_TO_TICKS(RAMP_UP_TIME));
   }
   return velocity;
 }
@@ -331,6 +299,22 @@ void spin180Desaturation(
   }
 }
 
+#define MOTOR_UPDATE_MILLIS 2
+
+float motorRateLimitor(float desired, float current){
+  float diff = desired - current;
+
+  // limit how much we change per update
+  const float MAX_STEP = 0.02;  // your constant
+
+  if (diff > MAX_STEP)
+      diff = MAX_STEP;
+  else if (diff < -MAX_STEP)
+      diff = -MAX_STEP;
+
+  return current + diff;
+}
+
 void taskPid(void *pvParameters) {
   // sleep for 20 s so the sensor value can settle
   // vTaskDelay(pdMS_TO_TICKS(20000));
@@ -391,6 +375,8 @@ void taskPid(void *pvParameters) {
 
   attitude desaturationSign;
   attitude desaturationDegrees;
+
+  TickType_t lastUpdate = xTaskGetTickCount();
   
   while (1) {
     g_motorYaw.loopFOC();
@@ -515,9 +501,29 @@ void taskPid(void *pvParameters) {
       reachSpeed = maxVelocity;
     }
 
-    currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, reachSpeed, maneouverTime, g_motorYaw);
-    currentMotorVelocity.m_pitch = rampMotorUp(currentMotorVelocity.m_pitch, reachSpeed, maneouverTime, g_motorPitch);
-    currentMotorVelocity.m_roll = rampMotorUp(currentMotorVelocity.m_roll, reachSpeed, maneouverTime, g_motorRoll);
+    if(xTaskGetTickCount() - lastUpdate > MOTOR_UPDATE_MILLIS) {
+      lastUpdate = xTaskGetTickCount();
+      
+      // currentMotorVelocity.m_yaw = motorRateLimitor(desiredMotorVelocity.m_yaw, currentMotorVelocity.m_yaw);
+      // currentMotorVelocity.m_pitch = motorRateLimitor(desiredMotorVelocity.m_pitch, currentMotorVelocity.m_pitch);
+      // currentMotorVelocity.m_roll = motorRateLimitor(desiredMotorVelocity.m_roll, currentMotorVelocity.m_roll);
+
+      currentMotorVelocity.m_yaw = motorRateLimitor(reachSpeed, currentMotorVelocity.m_yaw);
+      currentMotorVelocity.m_pitch = motorRateLimitor(reachSpeed, currentMotorVelocity.m_pitch);
+      currentMotorVelocity.m_roll = motorRateLimitor(reachSpeed, currentMotorVelocity.m_roll);
+
+      setLimitsFromSpeed(currentMotorVelocity.m_yaw, g_motorYaw);
+      setLimitsFromSpeed(currentMotorVelocity.m_pitch, g_motorPitch);
+      setLimitsFromSpeed(currentMotorVelocity.m_roll, g_motorRoll);
+    }
+    
+    g_motorYaw.move(currentMotorVelocity.m_yaw);
+    g_motorRoll.move(currentMotorVelocity.m_roll);
+    g_motorPitch.move(currentMotorVelocity.m_pitch);
+
+    // currentMotorVelocity.m_yaw = rampMotorUp(currentMotorVelocity.m_yaw, reachSpeed, maneouverTime, g_motorYaw);
+    // currentMotorVelocity.m_pitch = rampMotorUp(currentMotorVelocity.m_pitch, reachSpeed, maneouverTime, g_motorPitch);
+    // currentMotorVelocity.m_roll = rampMotorUp(currentMotorVelocity.m_roll, reachSpeed, maneouverTime, g_motorRoll);
 
     // Serial.print("roll");
     // Serial.print(currentAttitude.m_roll);
