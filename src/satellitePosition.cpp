@@ -29,7 +29,8 @@ void satellitePosition::updateState() {
 
         // to match the refference frame of the filter gx and gy must be flipped
         sfDeltaT = sensorFusion.deltatUpdate();
-        sensorFusion.MadgwickUpdate(-DEG_TO_RAD * gx, -DEG_TO_RAD * gy, DEG_TO_RAD * gz, ax, ay, az, mx, my, mz, sfDeltaT);
+        // sensorFusion.MadgwickUpdate(-DEG_TO_RAD * gx, -DEG_TO_RAD * gy, DEG_TO_RAD * gz, ax, ay, az, mx, my, mz, sfDeltaT);
+        sensorFusion.MahonyUpdate(-DEG_TO_RAD * gx, -DEG_TO_RAD * gy, DEG_TO_RAD * gz, ax, ay, az, sfDeltaT);
 
         if (g_imuMutex != NULL) {
             if (xSemaphoreTake(g_imuMutex, 0)){
