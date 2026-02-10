@@ -32,6 +32,8 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 
 #define MAX_PREV_ERRORS 10
 
+#define DESATURATION_PERCENT 0.97
+
 const float kp = 0.2;
 const float ki = 0.0;
 const float kd = 0.0;
@@ -264,6 +266,63 @@ attitude getIntegrative(attitude errors[MAX_PREV_ERRORS]) {
   return error_avg;
 }
 
+void zeroVelocityDesaturation(
+  float &currentMotorVelocity,
+  float &desiredMotorVelocity,
+  float &desaturationDegrees,
+  float &desaturationSign,
+  float &prevCurrError
+){
+  if (currentMotorVelocity>= DESATURATION_PERCENT * MAX_MOTOR_SPEED) {
+    desaturationSign= -1.0f;   
+  }
+
+  if (currentMotorVelocity<= -DESATURATION_PERCENT * MAX_MOTOR_SPEED) {
+    desaturationSign= 1.0f;
+  }
+
+  // If desaturating
+  if (desaturationSign!= 0.0f) {
+    desaturationDegrees+= fabs(prevCurrError);
+    
+    desiredMotorVelocity= 0;
+
+    if (currentMotorVelocity<= 0.1) {
+      desaturationDegrees= 0;
+      desaturationSign= 0.0f;
+    }
+  }
+}
+
+void spin180Desaturation(
+  float &currentMotorVelocity,
+  float &desiredMotorVelocity,
+  float &desaturationDegrees,
+  float &desaturationSign,
+  float &prevCurrError
+){
+  ////////////////////// YAW desaturation
+  if (currentMotorVelocity>= DESATURATION_PERCENT * MAX_MOTOR_SPEED) {
+    desaturationSign= -1.0f;   
+  }
+
+  if (currentMotorVelocity<= -DESATURATION_PERCENT * MAX_MOTOR_SPEED) {
+    desaturationSign= 1.0f;
+  }
+
+  // If desaturating
+  if (desaturationSign!= 0.0f) {
+    desaturationDegrees+= fabs(prevCurrError);
+    desiredMotorVelocity= 0;
+
+    // spin around for 180 degrees and then try again to reach the target
+    if (desaturationDegrees>= 180) {
+      desaturationDegrees= 0;
+      desaturationSign= 0.0f;
+    }
+  }
+}
+
 void taskPid(void *pvParameters) {
   // sleep for 20 s so the sensor value can settle
   // vTaskDelay(pdMS_TO_TICKS(20000));
@@ -310,7 +369,8 @@ void taskPid(void *pvParameters) {
   TickType_t prevMeasurementTicks = 0;
   TickType_t deltaT = 0;
 
-  float desaturationSign = 0;
+  attitude desaturationSign;
+  attitude desaturationDegrees;
   
   while (1) {
     g_motorYaw.loopFOC();
@@ -382,35 +442,19 @@ void taskPid(void *pvParameters) {
         // todo implement de-saturation procedure
 
         // change motor velocity to reach desired satellite velocity, if reached just hold it
-
-        // desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
         desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
         desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
         desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll;
-        // desiredMotorVelocity.m_roll = 0;
 
-        // Start desaturation
-        if (currentMotorVelocity.m_yaw > 0.9f * MAX_MOTOR_SPEED) {
-          Serial.println("entering desaturation");
-          desaturationSign = -1.0f;   
-        }
+        attitude prevCurrError = getAttitudeError(prevAttitude, currentAttitude);
 
-        if (currentMotorVelocity.m_yaw < -0.9f * MAX_MOTOR_SPEED) {
-          Serial.println("entering desaturation");
-          desaturationSign = 1.0f;
-        }
+        ////////////////////// Pitch desaturation
+        zeroVelocityDesaturation(currentMotorVelocity.m_pitch, desiredMotorVelocity.m_pitch, 
+          desaturationDegrees.m_pitch, desaturationSign.m_pitch, prevCurrError.m_pitch);
 
-        // If desaturating
-        if (desaturationSign != 0.0f) {
-            desiredMotorVelocity.m_yaw = desaturationSign * MAX_MOTOR_SPEED;
+        zeroVelocityDesaturation(currentMotorVelocity.m_roll, desiredMotorVelocity.m_roll, 
+          desaturationDegrees.m_roll, desaturationSign.m_roll, prevCurrError.m_roll);
 
-            // Stop when motor velocity is close to zero
-            if (fabs(currentMotorVelocity.m_yaw) < 0.1f) {
-                desiredMotorVelocity.m_yaw = 0.0f;
-                desaturationSign = 0.0f;
-                Serial.println("desaturation complete");
-            }
-        }
       }
     }
 
@@ -422,7 +466,6 @@ void taskPid(void *pvParameters) {
     taskYIELD();
   }
 } 
-// 117 deg per second for input 1
 
 // ///////////////////////////////////// test motors:  
 // if(currentMotorVelocity.m_yaw >= maxVelocity - VELOCITY_CHANGE_AMOUNT * 2) {
