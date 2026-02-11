@@ -10,7 +10,7 @@ BLDCDriver3PWM g_driverPitch = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENAB
 BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 // #define MAX_MOTOR_SPEED 90
 // #define MAX_MOTOR_SPEED 30
-#define MAX_MOTOR_SPEED 100
+#define MAX_MOTOR_SPEED 90
 #define MIN_MOTOR_SPEED 0.02
 #define MOTOR_UPDATE_MILLIS 2
 
@@ -27,8 +27,8 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 #define MAX_PREV_ERRORS 10
 
 #define DESATURATION_PERCENT 0.97
-#define PITCH_ROLL_I_THRESHOLD 0.05f
-#define YAW_I_THRESHOLD 0.01f
+#define PITCH_ROLL_I_THRESHOLD 0.5f
+#define YAW_I_THRESHOLD 0.07f
 
 const float kp = 0.2;
 const float ki = 0.0;
@@ -36,13 +36,10 @@ const float kd = 0.0;
 
 const String g_positionCommand = "position";
 const String g_velocityCommand = "velocity";
-// const float ki = 1.0;
-// const float kd = 1.0;
 
-const float mkp = 0.09;
-
-// const float ki = 1/2.5;
-// const float kd = 2;
+const float mkp = 0.08;
+const float pitchRollSteepness = 6;
+const float yawSteepness = 2;
 
 extern pidCommand g_pidCommand;
 extern xSemaphoreHandle g_pidMutex;
@@ -69,8 +66,8 @@ void setLimitsFromSpeed(float v, BLDCMotor &p_motor) {
     return;
   }
 
-  const float smallestVolts = 1;
-  const float largestVolts = 6;
+  const float smallestVolts = 4;
+  const float largestVolts = 12;
 
   float volts = linMap(fabs(v), MIN_MOTOR_SPEED, MAX_MOTOR_SPEED, smallestVolts, largestVolts);
 
@@ -233,15 +230,22 @@ void spin180Desaturation(
 }
 
 float motorRateLimitor(float desired, float current){
+  if(desired > MAX_MOTOR_SPEED ) {
+    return MAX_MOTOR_SPEED;
+  }
+  if(desired < -MAX_MOTOR_SPEED ) {
+    return -MAX_MOTOR_SPEED;
+  }
+
   float diff = desired - current;
 
   // limit how much we change per update
   const float MAX_STEP = 0.02;  // your constant
 
   if (diff > MAX_STEP)
-      diff = MAX_STEP;
+    diff = MAX_STEP;
   else if (diff < -MAX_STEP)
-      diff = -MAX_STEP;
+    diff = -MAX_STEP;
 
   return current + diff;
 }
@@ -286,13 +290,13 @@ void taskPid(void *pvParameters) {
   attitude currentSatelliteVelocity;
 
   attitude desiredSatelliteVelocity;
-  attitude desiredYawVelocity;
   attitude desiredPitchRollVelocity;
 
   attitude currentSatelliteAcceleration;
 
   attitude motorP;
-  attitude satelliteP;
+  attitude satelliteControl;
+  attitude satelliteI;
   attitude satelliteVelocityError;
   attitude prevSatelliteVelocityError;
   attitude errorRateOfChange;
@@ -345,6 +349,11 @@ void taskPid(void *pvParameters) {
 
         deltaT = measurementTicks - prevMeasurementTicks;
 
+        if(command.m_name == g_velocityCommand) {
+          desiredAttitude.m_pitch = 0;
+          desiredAttitude.m_roll = 0;
+        }
+
         // result in degrees between -180 and 180
         attitudeError = getAttitudeError(currentAttitude, desiredAttitude);
         prevSatelliteVelocity = currentSatelliteVelocity;
@@ -354,11 +363,14 @@ void taskPid(void *pvParameters) {
         // only update pid motor values when getting new sensor data
 
         // if at 90 deg from desired spot, sat velocity should be 3
-        desiredYawVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
-        desiredPitchRollVelocity = normaliseToValue(attitudeError, 30, MAX_SATELLITE_SPEED);
+        desiredSatelliteVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
+        desiredSatelliteVelocity.m_pitch = desiredSatelliteVelocity.m_pitch * pitchRollSteepness;
+        desiredSatelliteVelocity.m_roll = desiredSatelliteVelocity.m_roll * pitchRollSteepness;
+        desiredSatelliteVelocity.m_yaw = desiredSatelliteVelocity.m_yaw * yawSteepness;
 
-        desiredSatelliteVelocity = desiredPitchRollVelocity;        
-        desiredSatelliteVelocity.m_yaw = desiredYawVelocity.m_yaw;
+        if(command.m_name == g_velocityCommand) {
+          desiredSatelliteVelocity.m_yaw = command.m_value1;
+        } 
 
         prevPosIdx = writePosIdx;
         prevVelocityErrors[prevPosIdx] = satelliteVelocityError;
@@ -367,15 +379,13 @@ void taskPid(void *pvParameters) {
         prevSatelliteVelocityError = satelliteVelocityError;
         satelliteVelocityError = desiredSatelliteVelocity - currentSatelliteVelocity;
 
-        errorRateOfChange = getAngularDerivative(satelliteVelocityError, prevSatelliteVelocityError, deltaT);
-
-        satelliteP = satelliteVelocityError * kp;
-        motorP = normaliseToValue(satelliteP, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED * mkp);
+        satelliteControl = satelliteVelocityError * kp 
+          + ki * getIntegrative(prevVelocityErrors);
+        motorP = normaliseToValue(satelliteControl, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED * mkp);
 
         // change motor velocity to reach desired satellite velocity, if reached just hold it
-        if(fabs(motorP.m_pitch) > YAW_I_THRESHOLD) {
-          desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
-        }
+        desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
+
         if(fabs(motorP.m_pitch) > PITCH_ROLL_I_THRESHOLD) {
           desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
         }
@@ -384,6 +394,13 @@ void taskPid(void *pvParameters) {
         }
 
         attitude prevCurrError = getAttitudeError(prevAttitude, currentAttitude);
+
+        // Serial.print("sat vel error: ");
+        // Serial.print(satelliteVelocityError.m_yaw);
+        // Serial.print(", sat p:");
+        // Serial.print(satelliteP.m_yaw);
+        // Serial.print(", motor p:");
+        // Serial.println(motorP.m_yaw);
 
         ////////////////////// Pitch desaturation
         // zeroVelocityDesaturation(currentMotorVelocity.m_pitch, desiredMotorVelocity.m_pitch, 
@@ -394,8 +411,6 @@ void taskPid(void *pvParameters) {
 
         // spin180Desaturation(currentMotorVelocity.m_yaw, desiredMotorVelocity.m_yaw, 
         //   desaturationDegrees.m_yaw, desaturationSign.m_yaw, prevCurrError.m_yaw);
-
-        Serial.println(currentMotorVelocity.m_yaw);
       }
     }
     // ramp motor up consistently
