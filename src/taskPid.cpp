@@ -27,8 +27,8 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 #define MAX_PREV_ERRORS 10
 
 #define DESATURATION_PERCENT 0.97
-#define PITCH_ROLL_I_THRESHOLD 0.5f
-#define YAW_I_THRESHOLD 0.07f
+#define PITCH_ROLL_ANGLE_THRESHOLD 6 
+#define PITCH_ROLL_ADD_THRESHOLD 0.3
 
 const float kp = 0.2;
 const float ki = 0.0;
@@ -38,8 +38,12 @@ const String g_positionCommand = "position";
 const String g_velocityCommand = "velocity";
 
 const float mkp = 0.08;
-const float pitchRollSteepness = 6;
-const float yawSteepness = 2;
+
+const float pitchRollSatSteepness = 1;
+const float yawSatSteepness = 1;
+
+const float yawMotSteepness = 1;
+
 
 extern pidCommand g_pidCommand;
 extern xSemaphoreHandle g_pidMutex;
@@ -252,7 +256,7 @@ float motorRateLimitor(float desired, float current){
 
 void taskPid(void *pvParameters) {
   // sleep for 20 s so the sensor value can settle
-  // vTaskDelay(pdMS_TO_TICKS(20000));
+  vTaskDelay(pdMS_TO_TICKS(20000));
   // vTaskDelay(pdMS_TO_TICKS(5000));
   const float marginalSatelliteError = 0;
 
@@ -364,9 +368,9 @@ void taskPid(void *pvParameters) {
 
         // if at 90 deg from desired spot, sat velocity should be 3
         desiredSatelliteVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
-        desiredSatelliteVelocity.m_pitch = desiredSatelliteVelocity.m_pitch * pitchRollSteepness;
-        desiredSatelliteVelocity.m_roll = desiredSatelliteVelocity.m_roll * pitchRollSteepness;
-        desiredSatelliteVelocity.m_yaw = desiredSatelliteVelocity.m_yaw * yawSteepness;
+        desiredSatelliteVelocity.m_pitch = desiredSatelliteVelocity.m_pitch * pitchRollSatSteepness;
+        desiredSatelliteVelocity.m_roll = desiredSatelliteVelocity.m_roll * pitchRollSatSteepness;
+        desiredSatelliteVelocity.m_yaw = desiredSatelliteVelocity.m_yaw * yawSatSteepness;
 
         if(command.m_name == g_velocityCommand) {
           desiredSatelliteVelocity.m_yaw = command.m_value1;
@@ -379,21 +383,42 @@ void taskPid(void *pvParameters) {
         prevSatelliteVelocityError = satelliteVelocityError;
         satelliteVelocityError = desiredSatelliteVelocity - currentSatelliteVelocity;
 
-        satelliteControl = satelliteVelocityError * kp 
-          + ki * getIntegrative(prevVelocityErrors);
+        satelliteControl = satelliteVelocityError * kp;
+
+        attitude integrative = ki * getIntegrative(prevVelocityErrors);
+        satelliteControl.m_yaw += integrative.m_yaw;
+
         motorP = normaliseToValue(satelliteControl, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED * mkp);
 
         // change motor velocity to reach desired satellite velocity, if reached just hold it
         desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
 
-        if(fabs(motorP.m_pitch) > PITCH_ROLL_I_THRESHOLD) {
-          desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
+
+        if(desiredAttitude.m_pitch == 0 && desiredAttitude.m_roll == 0) {
+          if(fabs(motorP.m_pitch) > PITCH_ROLL_ADD_THRESHOLD) {
+            if(fabs(attitudeError.m_pitch) > PITCH_ROLL_ANGLE_THRESHOLD) {
+              desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
+            }
+          }
+          if(fabs(attitudeError.m_roll) > PITCH_ROLL_ANGLE_THRESHOLD) {
+            if(fabs(motorP.m_roll) > PITCH_ROLL_ADD_THRESHOLD) {
+              desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll;
+            }
+          }
         }
-        if(fabs(motorP.m_roll) > PITCH_ROLL_I_THRESHOLD) {
+        else {
+          desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
           desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll;
         }
-
         attitude prevCurrError = getAttitudeError(prevAttitude, currentAttitude);
+
+        // Serial.print("pitch: ");
+        // Serial.print(motorP.m_pitch);
+        // Serial.print(", yaw:");
+        // Serial.print(motorP.m_yaw);
+        // Serial.print(", roll:");
+        // Serial.println(motorP.m_roll);
+
 
         // Serial.print("sat vel error: ");
         // Serial.print(satelliteVelocityError.m_yaw);
