@@ -14,7 +14,7 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 #define MIN_MOTOR_SPEED 0.02
 #define MOTOR_UPDATE_MILLIS 2
 
-#define MAX_SATELLITE_SPEED 40 // degrees per second
+#define MAX_SATELLITE_SPEED 80 // degrees per second
 
 // ms
 // rad per sec
@@ -28,7 +28,8 @@ BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABL
 
 #define DESATURATION_PERCENT 0.97
 #define PITCH_ROLL_ANGLE_THRESHOLD 6 
-#define PITCH_ROLL_ADD_THRESHOLD 0.3
+// #define PITCH_ROLL_ADD_THRESHOLD 0.3 // stable but not 
+#define PITCH_ROLL_ADD_THRESHOLD 0.2
 
 const float kp = 0.2;
 const float ki = 0.0;
@@ -39,11 +40,7 @@ const String g_velocityCommand = "velocity";
 
 const float mkp = 0.08;
 
-const float pitchRollSatSteepness = 1;
-const float yawSatSteepness = 1;
-
-const float yawMotSteepness = 1;
-
+const float pitchRollKp = 1;
 
 extern pidCommand g_pidCommand;
 extern xSemaphoreHandle g_pidMutex;
@@ -368,13 +365,15 @@ void taskPid(void *pvParameters) {
 
         // if at 90 deg from desired spot, sat velocity should be 3
         desiredSatelliteVelocity = normaliseToValue(attitudeError, 180, MAX_SATELLITE_SPEED);
-        desiredSatelliteVelocity.m_pitch = desiredSatelliteVelocity.m_pitch * pitchRollSatSteepness;
-        desiredSatelliteVelocity.m_roll = desiredSatelliteVelocity.m_roll * pitchRollSatSteepness;
-        desiredSatelliteVelocity.m_yaw = desiredSatelliteVelocity.m_yaw * yawSatSteepness;
 
         if(command.m_name == g_velocityCommand) {
           desiredSatelliteVelocity.m_yaw = command.m_value1;
         } 
+        
+        if(desiredAttitude.m_pitch == 0 && desiredAttitude.m_roll == 0) {
+          desiredSatelliteVelocity.m_pitch = 0;
+          desiredSatelliteVelocity.m_roll = 0;
+        }
 
         prevPosIdx = writePosIdx;
         prevVelocityErrors[prevPosIdx] = satelliteVelocityError;
@@ -394,22 +393,26 @@ void taskPid(void *pvParameters) {
         desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
 
 
-        if(desiredAttitude.m_pitch == 0 && desiredAttitude.m_roll == 0) {
-          if(fabs(motorP.m_pitch) > PITCH_ROLL_ADD_THRESHOLD) {
-            if(fabs(attitudeError.m_pitch) > PITCH_ROLL_ANGLE_THRESHOLD) {
-              desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
-            }
-          }
-          if(fabs(attitudeError.m_roll) > PITCH_ROLL_ANGLE_THRESHOLD) {
-            if(fabs(motorP.m_roll) > PITCH_ROLL_ADD_THRESHOLD) {
-              desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll;
-            }
-          }
-        }
-        else {
-          desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
-          desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll;
-        }
+        // if(desiredAttitude.m_pitch == 0 && desiredAttitude.m_roll == 0) {
+        //   if(fabs(motorP.m_pitch) > PITCH_ROLL_ADD_THRESHOLD) {
+        //     if(fabs(attitudeError.m_pitch) > PITCH_ROLL_ANGLE_THRESHOLD) {
+        //       desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch;
+        //     }
+        //   }
+        //   if(fabs(attitudeError.m_roll) > PITCH_ROLL_ANGLE_THRESHOLD) {
+        //     if(fabs(motorP.m_roll) > PITCH_ROLL_ADD_THRESHOLD) {
+        //       desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll;
+        //     }
+        //   }
+        // }
+        // else {
+        //   desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch * pitchRollKp;
+        //   desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll * pitchRollKp;
+        // }
+
+        desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch * pitchRollKp;
+        desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll * pitchRollKp;
+
         attitude prevCurrError = getAttitudeError(prevAttitude, currentAttitude);
 
         // Serial.print("pitch: ");
