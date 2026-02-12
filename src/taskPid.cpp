@@ -10,11 +10,12 @@ BLDCDriver3PWM g_driverPitch = BLDCDriver3PWM(M2_PWM1, M2_PWM2, M2_PWM3, M2_ENAB
 BLDCDriver3PWM g_driverRoll = BLDCDriver3PWM(M3_PWM1, M3_PWM2, M3_PWM3, M3_ENABLE);
 // #define MAX_MOTOR_SPEED 90
 // #define MAX_MOTOR_SPEED 30
-#define MAX_MOTOR_SPEED 90
+#define MAX_MOTOR_SPEED 120
 #define MIN_MOTOR_SPEED 0.02
 #define MOTOR_UPDATE_MILLIS 2
 
-#define MAX_SATELLITE_SPEED 80 // degrees per second
+// #define MAX_SATELLITE_SPEED 80 // degrees per second
+#define MAX_SATELLITE_SPEED 110 // degrees per second
 
 // ms
 // rad per sec
@@ -39,7 +40,9 @@ const String g_positionCommand = "attitude";
 const String g_velocityCommand = "velocity";
 const String g_northCommand = "north";
 
-const float mkp = 0.07;
+const float mkp = 0.05;
+// const float mkpPitchRoll = 0.5;
+// const float mkd = 0.03;
 
 const float pitchRollKp = 1;
 
@@ -232,29 +235,29 @@ void spin180Desaturation(
 }
 
 float motorRateLimitor(float desired, float current){
-  if(desired > MAX_MOTOR_SPEED ) {
-    return MAX_MOTOR_SPEED;
-  }
-  if(desired < -MAX_MOTOR_SPEED ) {
-    return -MAX_MOTOR_SPEED;
-  }
-
   float diff = desired - current;
 
   // limit how much we change per update
-  const float MAX_STEP = 0.08;  // your constant
+  float MAX_STEP = 0.05;  // your constant
 
   if (diff > MAX_STEP)
     diff = MAX_STEP;
   else if (diff < -MAX_STEP)
     diff = -MAX_STEP;
 
+  if(current + diff > MAX_MOTOR_SPEED) {
+    return MAX_MOTOR_SPEED;
+  }
+  if(current + diff < -MAX_MOTOR_SPEED) {
+    return -MAX_MOTOR_SPEED;
+  }
+
   return current + diff;
 }
 
 void taskPid(void *pvParameters) {
   // sleep for 20 s so the sensor value can settle
-  vTaskDelay(pdMS_TO_TICKS(20000));
+  // vTaskDelay(pdMS_TO_TICKS(20000));
   // vTaskDelay(pdMS_TO_TICKS(5000));
   const float marginalSatelliteError = 0;
 
@@ -315,6 +318,7 @@ void taskPid(void *pvParameters) {
   attitude desaturationDegrees;
 
   TickType_t lastUpdate = xTaskGetTickCount();
+  TickType_t lastControlUpdate = xTaskGetTickCount();
   
   while (1) {
     g_motorYaw.loopFOC();
@@ -344,13 +348,6 @@ void taskPid(void *pvParameters) {
             desiredAttitude.m_pitch = 0;
             desiredAttitude.m_roll = 0;
           }
-
-          // Serial.print("command: ");
-          // Serial.print(command.m_name);
-          // Serial.print(", value: ");
-          // Serial.print(command.m_value1);
-          // Serial.print(", is command velocity command?");
-          // Serial.println(command.m_name == g_velocityCommand);
         }
         else{
           xSemaphoreGive(g_pidMutex);
@@ -384,12 +381,14 @@ void taskPid(void *pvParameters) {
         if(command.m_name == g_velocityCommand) {
           desiredSatelliteVelocity.m_yaw = command.m_value1;
         } 
+
+
+        // Serial.print("desired yaw velocity: ");
+        // Serial.print(desiredSatelliteVelocity.m_yaw);
         
-        // if only changing yaw, we want pitch and roll to stabilise the satellite
-        if(desiredAttitude.m_pitch == 0 && desiredAttitude.m_roll == 0) {
-          desiredSatelliteVelocity.m_pitch = 0;
-          desiredSatelliteVelocity.m_roll = 0;
-        }
+        // we want pitch and roll to stabilise the satellite
+        desiredSatelliteVelocity.m_pitch = 0;
+        desiredSatelliteVelocity.m_roll = 0;
 
         prevPosIdx = writePosIdx;
         prevVelocityErrors[prevPosIdx] = satelliteVelocityError;
@@ -398,6 +397,7 @@ void taskPid(void *pvParameters) {
         prevSatelliteVelocityError = satelliteVelocityError;
         satelliteVelocityError = desiredSatelliteVelocity - currentSatelliteVelocity;
 
+        prevSatelliteControl = satelliteControl;
         satelliteControl = satelliteVelocityError * kp;
 
         attitude integrative = ki * getIntegrative(prevVelocityErrors);
@@ -405,8 +405,15 @@ void taskPid(void *pvParameters) {
 
         motorP = normaliseToValue(satelliteControl, MAX_SATELLITE_SPEED, MAX_MOTOR_SPEED * mkp);
 
+        // motorP = motorP * mkp;
+        // motorP.m_yaw += mkd * (satelliteControl.m_yaw - prevSatelliteControl.m_yaw) / (xTaskGetTickCount() - lastControlUpdate);
+
         // change motor velocity to reach desired satellite velocity, if reached just hold it
         desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
+
+
+        // Serial.print(", desired motor velocity: ");
+        // Serial.println(desiredMotorVelocity.m_yaw);
 
         // if(desiredAttitude.m_pitch == 0 && desiredAttitude.m_roll == 0) {
         //   if(fabs(motorP.m_pitch) > PITCH_ROLL_ADD_THRESHOLD) {
@@ -453,6 +460,8 @@ void taskPid(void *pvParameters) {
 
         // spin180Desaturation(currentMotorVelocity.m_yaw, desiredMotorVelocity.m_yaw, 
         //   desaturationDegrees.m_yaw, desaturationSign.m_yaw, prevCurrError.m_yaw);
+
+        lastControlUpdate = xTaskGetTickCount();
       }
     }
     // ramp motor up consistently
