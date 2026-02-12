@@ -41,7 +41,6 @@ const String g_velocityCommand = "velocity";
 const String g_northCommand = "north";
 
 const float mkp = 0.05;
-// const float mkpPitchRoll = 0.5;
 // const float mkd = 0.03;
 
 const float pitchRollKp = 1;
