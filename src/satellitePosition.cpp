@@ -1,5 +1,17 @@
 #include "satellitePosition.h"
 
+float wrapTo180(float deg)
+{
+    deg = fmodf(deg, 360.0f);   // wrap into (-360, 360)
+
+    if (deg > 180.0f)
+        deg -= 360.0f;
+    else if (deg <= -180.0f)
+        deg += 360.0f;
+
+    return deg;
+}
+
 //////////////////////////////////// COMPUTE POSITION
 void satellitePosition::updateState() {
     // const float gyroScale = 3.14159f / 180.0f;
@@ -34,9 +46,9 @@ void satellitePosition::updateState() {
 
         if (g_imuMutex != NULL) {
             if (xSemaphoreTake(g_imuMutex, 0)){
-                g_satAttitudeState.a.m_yaw = CONVERT_DEGREES(sensorFusion.getYaw());
-                g_satAttitudeState.a.m_pitch = CONVERT_DEGREES(sensorFusion.getPitch());
-                g_satAttitudeState.a.m_roll = CONVERT_DEGREES(sensorFusion.getRoll());
+                g_satAttitudeState.a.m_yaw = wrapTo180(sensorFusion.getYaw());
+                g_satAttitudeState.a.m_pitch = wrapTo180(sensorFusion.getPitch());
+                g_satAttitudeState.a.m_roll = wrapTo180(sensorFusion.getRoll());
                 g_satAttitudeState.ticks = xTaskGetTickCount();
 
                 // g_satAttitude.m_yaw = sensorFusion.getYaw();

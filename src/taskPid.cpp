@@ -35,10 +35,11 @@ const float kp = 0.2;
 const float ki = 0.0;
 const float kd = 0.0;
 
-const String g_positionCommand = "position";
+const String g_positionCommand = "attitude";
 const String g_velocityCommand = "velocity";
+const String g_northCommand = "north";
 
-const float mkp = 0.08;
+const float mkp = 0.07;
 
 const float pitchRollKp = 1;
 
@@ -241,7 +242,7 @@ float motorRateLimitor(float desired, float current){
   float diff = desired - current;
 
   // limit how much we change per update
-  const float MAX_STEP = 0.02;  // your constant
+  const float MAX_STEP = 0.08;  // your constant
 
   if (diff > MAX_STEP)
     diff = MAX_STEP;
@@ -297,6 +298,7 @@ void taskPid(void *pvParameters) {
 
   attitude motorP;
   attitude satelliteControl;
+  attitude prevSatelliteControl;
   attitude satelliteI;
   attitude satelliteVelocityError;
   attitude prevSatelliteVelocityError;
@@ -328,9 +330,27 @@ void taskPid(void *pvParameters) {
           g_pidCommand.resetValues();
           xSemaphoreGive(g_pidMutex);
 
-          desiredAttitude.m_pitch = command.m_value1;
-          desiredAttitude.m_roll = command.m_value2;
-          desiredAttitude.m_yaw = command.m_value3;
+          if(command.m_name == g_northCommand) {
+            desiredAttitude.m_pitch = 0; 
+            desiredAttitude.m_roll = 0;
+            desiredAttitude.m_yaw = 0;
+          } 
+          else {
+            desiredAttitude.m_pitch = wrapTo180(command.m_value1 + currentAttitude.m_pitch);
+            desiredAttitude.m_roll = wrapTo180(command.m_value2 + currentAttitude.m_roll);
+            desiredAttitude.m_yaw = wrapTo180(command.m_value3 + currentAttitude.m_yaw);
+          } 
+          if(command.m_name == g_velocityCommand) {
+            desiredAttitude.m_pitch = 0;
+            desiredAttitude.m_roll = 0;
+          }
+
+          // Serial.print("command: ");
+          // Serial.print(command.m_name);
+          // Serial.print(", value: ");
+          // Serial.print(command.m_value1);
+          // Serial.print(", is command velocity command?");
+          // Serial.println(command.m_name == g_velocityCommand);
         }
         else{
           xSemaphoreGive(g_pidMutex);
@@ -350,11 +370,6 @@ void taskPid(void *pvParameters) {
 
         deltaT = measurementTicks - prevMeasurementTicks;
 
-        if(command.m_name == g_velocityCommand) {
-          desiredAttitude.m_pitch = 0;
-          desiredAttitude.m_roll = 0;
-        }
-
         // result in degrees between -180 and 180
         attitudeError = getAttitudeError(currentAttitude, desiredAttitude);
         prevSatelliteVelocity = currentSatelliteVelocity;
@@ -370,6 +385,7 @@ void taskPid(void *pvParameters) {
           desiredSatelliteVelocity.m_yaw = command.m_value1;
         } 
         
+        // if only changing yaw, we want pitch and roll to stabilise the satellite
         if(desiredAttitude.m_pitch == 0 && desiredAttitude.m_roll == 0) {
           desiredSatelliteVelocity.m_pitch = 0;
           desiredSatelliteVelocity.m_roll = 0;
@@ -392,7 +408,6 @@ void taskPid(void *pvParameters) {
         // change motor velocity to reach desired satellite velocity, if reached just hold it
         desiredMotorVelocity.m_yaw = currentMotorVelocity.m_yaw + motorP.m_yaw;
 
-
         // if(desiredAttitude.m_pitch == 0 && desiredAttitude.m_roll == 0) {
         //   if(fabs(motorP.m_pitch) > PITCH_ROLL_ADD_THRESHOLD) {
         //     if(fabs(attitudeError.m_pitch) > PITCH_ROLL_ANGLE_THRESHOLD) {
@@ -413,15 +428,12 @@ void taskPid(void *pvParameters) {
         desiredMotorVelocity.m_pitch = currentMotorVelocity.m_pitch - motorP.m_pitch * pitchRollKp;
         desiredMotorVelocity.m_roll = currentMotorVelocity.m_roll - motorP.m_roll * pitchRollKp;
 
-        attitude prevCurrError = getAttitudeError(prevAttitude, currentAttitude);
-
         // Serial.print("pitch: ");
         // Serial.print(motorP.m_pitch);
         // Serial.print(", yaw:");
         // Serial.print(motorP.m_yaw);
         // Serial.print(", roll:");
         // Serial.println(motorP.m_roll);
-
 
         // Serial.print("sat vel error: ");
         // Serial.print(satelliteVelocityError.m_yaw);
@@ -431,6 +443,8 @@ void taskPid(void *pvParameters) {
         // Serial.println(motorP.m_yaw);
 
         ////////////////////// Pitch desaturation
+        // attitude prevCurrError = getAttitudeError(prevAttitude, currentAttitude);
+
         // zeroVelocityDesaturation(currentMotorVelocity.m_pitch, desiredMotorVelocity.m_pitch, 
         //   desaturationDegrees.m_pitch, desaturationSign.m_pitch, prevCurrError.m_pitch);
 
